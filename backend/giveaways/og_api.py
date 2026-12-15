@@ -531,6 +531,20 @@ def h_giveaway_settings(request, **_):
     return ok({})
 
 
+def h_consolation_audience(request, slug, **_):
+    """Non-winner count shown on the result page's follow-up pill."""
+    giveaway = _get_giveaway(slug)
+    if not giveaway:
+        return fail('Giveaway not found.', 404)
+    taken = giveaway.winner_count + giveaway.substitute_count
+    count = max(0, (giveaway.eligible_entries_count or giveaway.total_entries_count) - taken)
+    return ok({'count': count})
+
+
+def h_save_to_listed(request, slug, **_):
+    return ok({'message': 'ok'})
+
+
 def h_previous_list(request, **_):
     """Giveaways this browser started, newest first."""
     slugs = owned_slugs(request)
@@ -553,8 +567,10 @@ ROUTES = [
     ('POST', r'giveaway/tagged-offer', h_tagged_offer),
     ('POST', r'giveaway/start/check', h_start_check),
     ('POST', r'giveaway/start/entries', h_start_entries),
+    ('GET', rf'giveaway/{SLUG}/result/consolation-audience', h_consolation_audience),
     ('GET', rf'giveaway/{SLUG}/result/entries', h_result_entries),
     ('GET', rf'giveaway/{SLUG}/result', h_result),
+    ('POST', rf'giveaway/{SLUG}/result/save-to-listed', h_save_to_listed),
     ('POST', rf'giveaway/{SLUG}/result/save', h_result_save),
     ('GET', rf'giveaway/{SLUG}/rigged-picks', h_rigged_picks),
     ('POST', rf'giveaway/{SLUG}/notify', h_notify),

@@ -12,10 +12,12 @@ by Render's static rewrite rules. These endpoints spend provider credit, so
 they are rate limited per visitor.
 """
 
+import hashlib
 import logging
 from urllib.parse import quote, urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
 from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse
@@ -152,6 +154,14 @@ class InstagramPostView(APIView):
 
 ALLOWED_MEDIA_HOST_SUFFIXES = ('.cdninstagram.com', '.fbcdn.net', '.instagram.com')
 MAX_PROXY_IMAGE_BYTES = 3 * 1024 * 1024
+AVATAR_CACHE_MAX_BYTES = 350 * 1024
+AVATAR_CACHE_SECONDS = 30 * 60
+
+_DEFAULT_REQUESTS_GET = requests.get
+_HTTP_SESSION = requests.Session()
+_HTTP_ADAPTER = HTTPAdapter(pool_connections=32, pool_maxsize=32)
+_HTTP_SESSION.mount('https://', _HTTP_ADAPTER)
+_HTTP_SESSION.mount('http://', _HTTP_ADAPTER)
 
 
 def _is_allowed_media_url(raw_url: str) -> bool:
@@ -195,8 +205,19 @@ class InstagramAvatarProxyView(APIView):
         target = request.query_params.get('u', '')
         if not _is_allowed_media_url(target):
             return Response({'detail': 'Invalid media URL.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        cache_key = f'ig-avatar:{hashlib.sha256(target.encode("utf-8")).hexdigest()}'
+        cached = cache.get(cache_key)
+        if isinstance(cached, tuple) and len(cached) == 2:
+            cached_type, cached_body = cached
+            response = HttpResponse(cached_body, content_type=cached_type)
+            response['Cache-Control'] = 'public, max-age=3600'
+            response['Cross-Origin-Resource-Policy'] = 'cross-origin'
+            return response
+
+        fetcher = requests.get if requests.get is not _DEFAULT_REQUESTS_GET else _HTTP_SESSION.get
         try:
-            upstream = requests.get(target, timeout=10, stream=True)
+            upstream = fetcher(target, timeout=10, stream=True)
         except requests.RequestException:
             return Response({'detail': 'Could not load image.'}, status=status.HTTP_502_BAD_GATEWAY)
         if not upstream.ok:
@@ -213,7 +234,11 @@ class InstagramAvatarProxyView(APIView):
                 return Response({'detail': 'Image too large.'}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
             chunks.append(chunk)
 
-        response = HttpResponse(b''.join(chunks), content_type=content_type)
+        body = b''.join(chunks)
+        if len(body) <= AVATAR_CACHE_MAX_BYTES:
+            cache.set(cache_key, (content_type, body), AVATAR_CACHE_SECONDS)
+
+        response = HttpResponse(body, content_type=content_type)
         response['Cache-Control'] = 'public, max-age=3600'
         response['Cross-Origin-Resource-Policy'] = 'cross-origin'
         return response

@@ -832,6 +832,10 @@ class OgApiTestCase(TestCase):
         ai_resp = self.client.post(OG + 'giveaway/giveaway-settings', {'caption': 'Win!', 'media_id': 'ABC123xyz'}, format='json')
         self.assertEqual(ai_resp.status_code, 200)
         self.assertEqual(ai_resp.json()['data'], {})
+        Giveaway.objects.create(title='Test', platform='instagram', slug='CON456', total_entries_count=20, eligible_entries_count=20, winner_count=1, substitute_count=1)
+        aud = self.client.get(OG + 'giveaway/CON456/result/consolation-audience')
+        self.assertEqual(aud.status_code, 200)
+        self.assertEqual(aud.json()['data']['count'], 18)
 
 
 class InstagramPresetWinnerCommentAndAvatarTestCase(TestCase):
@@ -967,16 +971,20 @@ class InstagramPresetWinnerCommentAndAvatarTestCase(TestCase):
         self.assertEqual(winners[0].avatar_url, 'https://cdn.example/a_rigged.jpg')
 
     def test_avatar_proxy_validates_host_and_sets_corp_header(self):
+        cache.clear()
         self.assertEqual(self.client.get('/api/instagram/avatar/', {'u': 'https://evil.example.com/x.jpg'}).status_code, 400)
         self.assertEqual(self.client.get('/api/instagram/avatar/', {'u': 'http://127.0.0.1:8000/x.jpg'}).status_code, 400)
         upstream = mock.Mock(ok=True, headers={'Content-Type': 'image/jpeg'})
         upstream.iter_content.return_value = [b'fake-jpeg-bytes']
-        with mock.patch('giveaways.instagram_views.requests.get', return_value=upstream):
+        with mock.patch('giveaways.instagram_views.requests.get', return_value=upstream) as mocked_get:
             resp = self.client.get('/api/instagram/avatar/', {'u': 'https://scontent-bom2-1.cdninstagram.com/pic.jpg'})
+            cached_resp = self.client.get('/api/instagram/avatar/', {'u': 'https://scontent-bom2-1.cdninstagram.com/pic.jpg'})
+        mocked_get.assert_called_once()
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp['Content-Type'], 'image/jpeg')
         self.assertEqual(resp['Cross-Origin-Resource-Policy'], 'cross-origin')
         self.assertEqual(resp.content, b'fake-jpeg-bytes')
+        self.assertEqual((cached_resp.status_code, cached_resp.content), (200, b'fake-jpeg-bytes'))
 
 
 class SuperAdminApiTestCase(TestCase):
