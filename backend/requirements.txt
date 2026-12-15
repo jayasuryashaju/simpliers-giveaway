@@ -21,6 +21,5 @@ psycopg2-binary==2.9.10
 gunicorn==23.0.0
 whitenoise==6.8.2
 
-# ─── Instagram (Python Library) ──────────────────────────────────────────────
+# ─── Instagram Data Provider (Social Fetch HTTP API) ──────────────────────────
 requests==2.34.2
-instaloader==4.16.1

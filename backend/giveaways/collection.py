@@ -1,7 +1,7 @@
 """
 Background collection of real Instagram comments into a Giveaway.
 
-Fetching comments via the Python Instagram library runs in a worker thread so a
+Fetching comments via the configured API provider runs in a worker thread so a
 giveaway is created immediately in the 'collecting' state, entries are saved
 page by page as they arrive, and the browser polls for progress.
 """

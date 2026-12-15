@@ -455,9 +455,9 @@ class AdminProviderSettingsView(APIView):
     """
     HTTP Method: GET, PUT, DELETE
     URL Route: /api/admin/data-provider/
-    Description: Configure the Python Instagram provider (`instaloader`), save its
-                 Instagram sessionid cookie and set the cap on comments fetched per
-                 giveaway. A value saved here overrides INSTAGRAM_SESSION_ID in the
+    Description: Configure the Instagram data provider (Social Fetch), save its
+                 API key and set the cap on comments fetched per giveaway. A
+                 value saved here overrides SOCIALFETCH_API_KEY in the
                  environment. PUT with a blank value keeps the saved one; DELETE
                  removes everything saved here.
     Access: Admin token protected
@@ -491,10 +491,10 @@ class AdminProviderSettingsView(APIView):
                 return _bad_request(f'Unknown provider "{name}".')
             key = str(value or '').strip()
             if len(key) > 255:
-                return _bad_request('The session ID is too long.')
+                return _bad_request('The API key is too long.')
             if key:  # blank means "keep what is saved"
                 setattr(row, providers.PROVIDERS[name]['field'], key)
-                changed.append(f'{name}_session_id')
+                changed.append(f'{name}_key')
 
         if 'max_comments' in request.data:
             try:
@@ -524,8 +524,8 @@ class AdminProviderTestView(APIView):
     """
     HTTP Method: POST
     URL Route: /api/admin/data-provider/test/
-    Description: Verifies an Instagram session ID using Instaloader and reports
-                 the logged-in account. Body: {"provider": "instaloader", "access_key": "..."}
+    Description: Checks a Social Fetch API key against the provider's free
+                 balance endpoint. Body: {"provider": "socialfetch", "access_key": "..."}
                  - the typed value is used when given, otherwise the saved one.
                  {"silent": true} skips the audit log (automatic dashboard check).
     Access: Admin token protected

@@ -521,19 +521,19 @@ class InstagramCheckLog(models.Model):
 
 class ProviderSettings(models.Model):
     """
-    Instagram Python provider settings and session ID cookie, editable from the
-    admin dashboard. Single row (pk=1). A blank session ID falls back to the
-    INSTAGRAM_SESSION_ID environment variable.
+    Instagram API provider settings (Social Fetch) and API key, editable from
+    the admin dashboard. Single row (pk=1). A blank key falls back to the
+    SOCIALFETCH_API_KEY environment variable.
     """
     PROVIDER_CHOICES = [
-        ('instaloader', 'Instaloader (Python)'),
+        ('socialfetch', 'Social Fetch'),
     ]
 
-    provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES, default='instaloader')
-    instagram_session_id = models.CharField(max_length=255, blank=True, default='')
+    provider = models.CharField(max_length=20, choices=PROVIDER_CHOICES, default='socialfetch')
+    socialfetch_key = models.CharField(max_length=255, blank=True, default='')
     max_comments = models.PositiveIntegerField(
-        default=1000,
-        help_text="Most comments fetched for one giveaway via the Python Instagram library.",
+        default=100,
+        help_text="Most comments fetched for one giveaway via the Instagram API.",
     )
     updated_at = models.DateTimeField(auto_now=True)
 

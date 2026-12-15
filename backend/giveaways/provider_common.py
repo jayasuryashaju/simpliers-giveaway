@@ -1,18 +1,19 @@
 """
-Pieces shared by the Python Instagram data provider.
+Pieces shared by the Instagram data provider.
 
 A provider module exposes the same small interface, so the rest of the app
 never needs to know how Instagram is fetched:
 
     check_access_key(access_key)               -> {'remaining', 'unit', 'detail'}
     get_post(url, access_key)                  -> normalized post dict
+    get_user_profile(username, access_key)     -> {'username', 'full_name', 'avatar_url'}
     iter_comment_pages(ref, max_comments, key) -> yields lists of normalized comments
 """
 
 import re
 from typing import Optional
 
-DEFAULT_MAX_COMMENTS = 1000
+DEFAULT_MAX_COMMENTS = 100
 HARD_MAX_COMMENTS = 20000
 COMMENTS_PER_REQUEST = 15
 

@@ -122,10 +122,10 @@ STORAGES = {
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Real Instagram post and comment data comes from the Python `instaloader`
-# library. Configure an optional Instagram session ID cookie from the admin
-# dashboard (Instagram tab); this environment variable is a fallback.
-INSTAGRAM_SESSION_ID = os.environ.get('INSTAGRAM_SESSION_ID', '')
+# Real Instagram post, profile, and comment data comes from Social Fetch
+# (https://app.socialfetch.dev). Configure the API key from the admin dashboard
+# (Instagram tab); this environment variable is a fallback.
+SOCIALFETCH_API_KEY = os.environ.get('SOCIALFETCH_API_KEY', '')
 
 # Per-visitor limits (per hour) on public endpoints.
 INSTAGRAM_PREVIEW_LIMIT_PER_HOUR = int(os.environ.get('INSTAGRAM_PREVIEW_LIMIT_PER_HOUR', '60'))

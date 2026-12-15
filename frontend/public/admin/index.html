@@ -291,7 +291,7 @@
       'admin.login_failed': ['Failed sign-in', 'fa-triangle-exclamation', 'pink'],
       'provider.settings': ['Updated Instagram settings', 'fa-plug', 'blue'],
       'provider.settings_clear': ['Cleared Instagram settings', 'fa-eraser', 'amber'],
-      'provider.test': ['Tested Instagram session', 'fa-plug-circle-check', 'green'],
+      'provider.test': ['Tested API key', 'fa-plug-circle-check', 'green'],
     };
 
     const $ = (sel, root = document) => root.querySelector(sel);
@@ -734,17 +734,17 @@
       } catch (e) { failView(e); }
     }
 
-    /* ================= INSTAGRAM PYTHON SCRAPER ================= */
+    /* ================= INSTAGRAM DATA PROVIDER (SOCIAL FETCH) ================= */
     const KEY_SOURCE_LABEL = { database: 'Saved here', environment: 'From server environment', unset: 'Not set' };
     const keyBadge = (source) => `<span class="badge ${source === 'unset' ? 'random' : source === 'database' ? 'excel' : 'list'}">${KEY_SOURCE_LABEL[source]}</span>`;
     const KEY_HELP = {
-      instaloader: { placeholder: 'Instagram sessionid cookie (e.g. 123456789%3A...)', where: 'instagram.com &rarr; DevTools &rarr; Application &rarr; Cookies &rarr; sessionid' },
+      socialfetch: { placeholder: 'Social Fetch API key (x-api-key)', where: 'app.socialfetch.dev &rarr; API Keys (100 free credits on signup, no card)' },
     };
 
     views.instagram = async () => {
       $('#view').innerHTML = `
         <div class="page-head"><div><h1>Instagram</h1>
-          <p>Real Instagram post metadata and comments are fetched directly with the Python <code>instaloader</code> library—no paid third-party APIs required.</p></div></div>
+          <p>Real Instagram post metadata, user avatars, and comments are fetched via the Social Fetch API (100 free credits on signup).</p></div></div>
         <div id="pv-box" class="card card-pad" style="margin-bottom:16px;"><div class="loading"><span class="spinner"></span></div></div>
         <div id="pv-guide"></div>`;
       await renderProviderSettings();
@@ -756,25 +756,25 @@
       try { s = await api('/admin/data-provider/'); } catch (e) { box.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; return; }
       const p = s.providers[0];
       const selected = p ? p.id : s.active;
-      const help = KEY_HELP[selected] || { placeholder: 'Instagram sessionid cookie', where: 'instagram.com cookies' };
+      const help = KEY_HELP[selected] || { placeholder: 'Social Fetch API key', where: 'app.socialfetch.dev dashboard' };
 
       box.innerHTML = `
-        <h2><i class="fa fa-plug"></i> Python Scraper (${esc(p ? p.label : 'Instaloader')})
-          <span class="badge ${s.configured ? 'excel' : 'mixed'}" style="margin-left:auto;">${s.configured ? 'Ready' : 'Session needed'}</span></h2>
+        <h2><i class="fa fa-plug"></i> API Provider (${esc(p ? p.label : 'Social Fetch')})
+          <span class="badge ${s.configured ? 'excel' : 'mixed'}" style="margin-left:auto;">${s.configured ? 'Ready' : 'API key needed'}</span></h2>
         <div id="pv-balance"></div>
         <form id="pv-form" autocomplete="off">
           <div class="field">
-            <label for="pv-key-${selected}">Instagram Session ID (<code>sessionid</code> cookie) ${keyBadge(p ? p.key_source : 'unset')}</label>
+            <label for="pv-key-${selected}">Social Fetch API Key ${keyBadge(p ? p.key_source : 'unset')}</label>
             <div style="display:flex;gap:8px;">
               <div class="pw-wrap" style="flex:1"><input type="password" id="pv-key-${selected}" autocomplete="new-password" placeholder="${p && p.configured ? esc(p.key_hint) + '  (saved, leave blank to keep)' : help.placeholder}">
-                <button type="button" class="icon-btn" data-toggle="${selected}" aria-label="Show session ID"><i class="fa fa-eye"></i></button></div>
-              <button type="button" class="btn" data-test="${selected}"><i class="fa fa-plug-circle-check"></i> Test session</button>
+                <button type="button" class="icon-btn" data-toggle="${selected}" aria-label="Show API key"><i class="fa fa-eye"></i></button></div>
+              <button type="button" class="btn" data-test="${selected}"><i class="fa fa-plug-circle-check"></i> Test key</button>
             </div>
-            <span class="hint">Stored on the server and never shown again (only the last 4 characters). Copy from ${help.where}.</span>
+            <span class="hint">Stored on the server and never shown again (only the last 4 characters). Get a free key at ${help.where}.</span>
           </div>
           <div class="field"><label for="pv-max">Comments read per giveaway</label>
             <input type="text" id="pv-max" inputmode="numeric" value="${s.max_comments}" style="max-width:180px">
-            <span class="hint">Posts with more comments are capped at this limit. Allowed: 1 to ${s.hard_max_comments.toLocaleString()}.</span></div>
+            <span class="hint">Default is 100 comments (~7 credits per giveaway, ~15 comments per credit). Allowed: 1 to ${s.hard_max_comments.toLocaleString()}.</span></div>
           <div class="form-error" id="pv-msg" hidden></div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button type="submit" class="btn btn-primary" id="pv-save"><i class="fa fa-floppy-disk"></i> Save</button>
@@ -797,7 +797,8 @@
         btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Testing'; msg('');
         try {
           const r = await api('/admin/data-provider/test/', { method: 'POST', body: { provider: id, access_key: $('#pv-key-' + id).value.trim() } });
-          msg(`Session accepted.${r.detail ? ' ' + r.detail : ''}`, true);
+          const bal = r.remaining != null ? ` ${r.remaining.toLocaleString()} ${r.unit} remaining.` : '';
+          msg(`API key accepted.${bal}${r.detail ? ' ' + r.detail : ''}`, true);
         } catch (ex) { msg(ex.message, false); }
         finally { btn.disabled = false; btn.innerHTML = label; }
       }));
@@ -814,7 +815,7 @@
         } catch (ex) { msg(ex.message, false); btn.disabled = false; }
       });
       $('#pv-clear').addEventListener('click', async () => {
-        if (!confirm('Remove the session ID and limit saved here? INSTAGRAM_SESSION_ID from the server environment (if set) will be used instead.')) return;
+        if (!confirm('Remove the API key and limit saved here? SOCIALFETCH_API_KEY from the server environment (if set) will be used instead.')) return;
         try { await api('/admin/data-provider/', { method: 'DELETE' }); toast('Saved settings cleared'); await renderProviderSettings(); }
         catch (ex) { toast(ex.message, 'error'); }
       });
@@ -823,24 +824,25 @@
         api('/admin/data-provider/test/', { method: 'POST', body: { provider: p.id, silent: true } }).then((r) => {
           const el = $('#pv-balance');
           if (!el) return;
-          el.innerHTML = `<div class="banner"><i class="fa fa-circle-info"></i><div>${esc(p.label)} session active${r.detail ? ' · ' + esc(r.detail) : ''}.</div></div>`;
+          const bal = r.remaining != null ? `<b>${r.remaining.toLocaleString()}</b> ${esc(r.unit)} left` : 'Active';
+          el.innerHTML = `<div class="banner"><i class="fa fa-circle-info"></i><div>${esc(p.label)} balance: ${bal}${r.detail ? ' · ' + esc(r.detail) : ''}.</div></div>`;
         }).catch((ex) => {
           const el = $('#pv-balance');
-          if (el) el.innerHTML = `<div class="banner warn"><i class="fa fa-triangle-exclamation"></i><div>Could not verify Instagram session: ${esc(ex.message)}</div></div>`;
+          if (el) el.innerHTML = `<div class="banner warn"><i class="fa fa-triangle-exclamation"></i><div>Could not verify API key: ${esc(ex.message)}</div></div>`;
         });
       }
 
       $('#pv-guide').innerHTML = `
         <details class="card card-pad" ${s.configured ? '' : 'open'}>
-          <summary style="cursor:pointer;font-weight:600;"><i class="fa fa-list-check"></i>&nbsp; Setup guide</summary>
+          <summary style="cursor:pointer;font-weight:600;"><i class="fa fa-list-check"></i>&nbsp; Setup guide (100 free credits)</summary>
           <ol class="how" style="margin-top:14px;">
-            <li>Open <a href="https://www.instagram.com" target="_blank" rel="noopener" style="color:#7db4ff">instagram.com</a> in your browser and sign in with an Instagram account (a dedicated account is recommended).</li>
-            <li>Open Developer Tools (<code>F12</code>) &rarr; <b>Application</b> &rarr; <b>Cookies</b> &rarr; <code>https://www.instagram.com</code> and copy the value of the <code>sessionid</code> cookie.</li>
-            <li>Paste the <code>sessionid</code> above, click <b>Save</b>, then click <b>Test session</b> to verify Instagram accepts it.</li>
-            <li>Visitors can now paste any public Instagram post or reel link on the giveaway page and draw real comments directly via Python (<code>instaloader</code>).</li>
+            <li>Create a free account on <a href="https://app.socialfetch.dev" target="_blank" rel="noopener" style="color:#7db4ff">app.socialfetch.dev</a> (includes <b>100 free credits</b>, no credit card required).</li>
+            <li>Copy your <b>API Key</b> from the Social Fetch dashboard.</li>
+            <li>Paste the API key above, keep <b>Comments read per giveaway</b> at <code>100</code>, click <b>Save</b>, then click <b>Test key</b> (testing balance is free).</li>
+            <li>Every Instagram giveaway fetches up to 100 comments, applies any rigged winners saved in Admin (fetching their avatar &amp; comment), or picks randomly if none are saved.</li>
           </ol>
           <p class="muted" style="margin-top:12px;font-size:12px;line-height:1.6;">
-            <b>Notes:</b> Instagram requires an authenticated session cookie to read post comments. Private accounts and deleted posts cannot be read, and only top-level comments are collected.</p>
+            <b>Notes:</b> No Instagram login or session cookie is required—no account ban risk. Private posts cannot be read.</p>
         </details>`;
     }
 

@@ -32,12 +32,12 @@ services:
       # https://simpliers-clone-frontend.onrender.com (comma-separate if more
       # than one origin) to restrict CORS properly.
       #
-      # Instagram post and comment data comes from the Python `instaloader` library.
-      # Save an Instagram session ID from the admin dashboard (Instagram tab);
-      # this env var is an optional fallback. Also set ADMIN_USERNAME /
-      # ADMIN_PASSWORD / ADMIN_AUTH_TOKEN so the admin login is not the
-      # development default.
-      - key: INSTAGRAM_SESSION_ID
+      # Instagram post, profile, and comment data comes from Social Fetch
+      # (https://app.socialfetch.dev, 100 free credits on signup). Save the API
+      # key from the admin dashboard (Instagram tab); this env var is an optional
+      # fallback. Also set ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_AUTH_TOKEN
+      # and SUPER_ADMIN_* so logins are not development defaults.
+      - key: SOCIALFETCH_API_KEY
         sync: false
 
   - type: web

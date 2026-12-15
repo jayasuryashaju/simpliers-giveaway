@@ -1,7 +1,7 @@
 """
-Selects and configures the Python Instagram data provider used for real post and
-comment data (`instaloader`). The Instagram session ID is configured from the
-admin dashboard; `INSTAGRAM_SESSION_ID` in the environment is only a fallback.
+Selects and configures the Instagram data provider used for real post, profile,
+and comment data (`socialfetch`). The API key is configured from the admin
+dashboard; `SOCIALFETCH_API_KEY` in the environment is only a fallback.
 
 The rest of the app calls the functions here and never touches the provider
 module directly.
@@ -11,20 +11,20 @@ from typing import Any, Dict, List
 
 from django.conf import settings
 
-from . import instaloader_api
+from . import socialfetch_api
 from .provider_common import DEFAULT_MAX_COMMENTS, HARD_MAX_COMMENTS, DataProviderError
 
-DEFAULT_PROVIDER = 'instaloader'
+DEFAULT_PROVIDER = 'socialfetch'
 
 PROVIDERS = {
-    'instaloader': {
-        'module': instaloader_api,
-        'label': 'Instaloader (Python)',
-        'env_setting': 'INSTAGRAM_SESSION_ID',
-        'field': 'instagram_session_id',
-        'unit': 'session',
-        'comments_per_unit': 1,
-        'site': 'https://www.instagram.com',
+    'socialfetch': {
+        'module': socialfetch_api,
+        'label': 'Social Fetch',
+        'env_setting': 'SOCIALFETCH_API_KEY',
+        'field': 'socialfetch_key',
+        'unit': 'credit',
+        'comments_per_unit': 15,
+        'site': 'https://app.socialfetch.dev',
     },
 }
 
@@ -106,10 +106,10 @@ def iter_comment_pages(comments_ref: str, max_comments: int):
 
 
 def check_key(provider: str, access_key: str = '') -> Dict[str, Any]:
-    """Check a session ID (the typed one, else the saved one) for the provider."""
+    """Check an API key (the typed one, else the saved one) for the provider."""
     if provider not in PROVIDERS:
         raise DataProviderError('Unknown provider.', kind='invalid_url')
     key = (access_key or '').strip() or key_info(provider)['key']
     if not key:
-        raise DataProviderError('Enter an Instagram session ID first.', kind='not_configured')
+        raise DataProviderError('Enter an API key first.', kind='not_configured')
     return PROVIDERS[provider]['module'].check_access_key(key)
