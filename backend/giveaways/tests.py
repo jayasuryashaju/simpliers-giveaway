@@ -829,6 +829,9 @@ class OgApiTestCase(TestCase):
         self.assertEqual(self.client.post(OG + 'track/log-event-web', {'event': 'x'}, format='json').json(), {'data': {}})
         self.assertEqual(self.client.get(OG + 'account/subscription').json(), {'data': {'subscription': None}})
         self.assertIn('subscription_plans', self.client.get(OG + 'prices/subscription/list-plans').json()['data'])
+        ai_resp = self.client.post(OG + 'giveaway/giveaway-settings', {'caption': 'Win!', 'media_id': 'ABC123xyz'}, format='json')
+        self.assertEqual(ai_resp.status_code, 200)
+        self.assertEqual(ai_resp.json()['data'], {})
 
 
 class InstagramPresetWinnerCommentAndAvatarTestCase(TestCase):

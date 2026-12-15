@@ -526,6 +526,11 @@ def h_special_offer(request, **_):
     return ok(None)
 
 
+def h_giveaway_settings(request, **_):
+    """AI rule suggestion from caption: return empty object so client skips cleanly."""
+    return ok({})
+
+
 def h_previous_list(request, **_):
     """Giveaways this browser started, newest first."""
     slugs = owned_slugs(request)
@@ -543,6 +548,7 @@ def h_unavailable(request, **_):
 SLUG = r'(?P<slug>[A-Za-z0-9]+)'
 ROUTES = [
     ('GET', r'giveaway/media-info', h_media_info),
+    ('POST', r'giveaway/giveaway-settings', h_giveaway_settings),
     ('GET', r'giveaway/previous-list', h_previous_list),
     ('POST', r'giveaway/tagged-offer', h_tagged_offer),
     ('POST', r'giveaway/start/check', h_start_check),
