@@ -124,7 +124,11 @@
     .rank .num { min-width: 26px; height: 26px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--panel-2); color: var(--text); font-size: 12px; }
     tr:first-child .rank .num { background: rgba(245,158,11,.18); color: #fbbf24; }
     .val { font-weight: 600; }
-    .val small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .val small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .winner-cell { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .winner-av { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; background: var(--panel-2); border: 1px solid var(--border); display: grid; place-items: center; color: var(--muted); font-size: 13px; overflow: hidden; }
+    .winner-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .comment-pill { color: #cbd5e1 !important; }
     .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
     .badge.all { background: rgba(255,255,255,.07); color: #cbd5e1; }
     .badge.instagram { background: rgba(225,48,108,.14); color: #ff8fb4; }
@@ -285,9 +289,9 @@
       'winner.reorder': ['Changed priority order', 'fa-arrow-down-1-9', 'blue'],
       'admin.login': ['Signed in', 'fa-right-to-bracket', 'green'],
       'admin.login_failed': ['Failed sign-in', 'fa-triangle-exclamation', 'pink'],
-      'provider.settings': ['Updated Instagram data provider', 'fa-plug', 'blue'],
-      'provider.settings_clear': ['Cleared Instagram data provider', 'fa-eraser', 'amber'],
-      'provider.test': ['Tested provider key', 'fa-plug-circle-check', 'green'],
+      'provider.settings': ['Updated Instagram settings', 'fa-plug', 'blue'],
+      'provider.settings_clear': ['Cleared Instagram settings', 'fa-eraser', 'amber'],
+      'provider.test': ['Tested Instagram session', 'fa-plug-circle-check', 'green'],
     };
 
     const $ = (sel, root = document) => root.querySelector(sel);
@@ -480,12 +484,18 @@
       loadWinners();
     };
 
+    let profilePollTimer = null;
     async function loadWinners() {
+      clearTimeout(profilePollTimer);
       try {
         const data = await api('/admin/rigged-winners/', { query: { q: wstate.q, scope: wstate.scope, status: wstate.status } });
         wstate.winners = data.winners;
         if (!filtered()) $('#nav-winner-count').textContent = data.winners.length;
         renderWinners();
+        const pendingProfile = data.winners.some((w) => (w.scope === 'instagram' || w.comment_text) && !w.profile_fetched_at);
+        if (pendingProfile && location.hash.startsWith('#/winners')) {
+          profilePollTimer = setTimeout(() => { if (location.hash.startsWith('#/winners')) loadWinners(); }, 2500);
+        }
       } catch (e) { $('#w-table') && ($('#w-table').innerHTML = `<div class="empty"><i class="fa fa-triangle-exclamation"></i><p>${esc(e.message)}</p></div>`); }
     }
 
@@ -501,25 +511,41 @@
       }
       const canSort = !filtered();
       box.innerHTML = `<div class="table-wrap"><table>
-        <thead><tr><th>Priority</th><th>Winner value</th><th>Applies to</th><th>Used</th><th>Active</th><th></th></tr></thead>
-        <tbody>${list.map((w, i) => `
+        <thead><tr><th>Priority</th><th>Winner</th><th>Applies to</th><th>Used</th><th>Active</th><th></th></tr></thead>
+        <tbody>${list.map((w, i) => {
+          const isIg = w.scope === 'instagram' || !!w.comment_text;
+          const avHtml = w.avatar_url
+            ? `<span class="winner-av"><img src="${esc(w.avatar_url)}" alt="${esc(w.match_value)}" onerror="this.parentElement.innerHTML='<i class=\\'fa fa-user\\'></i>'"></span>`
+            : (isIg ? `<span class="winner-av" title="${w.profile_fetched_at ? 'No profile image' : 'Fetching Instagram profile...'}"><i class="fa ${w.profile_fetched_at ? 'fa-user' : 'fa-spinner fa-spin'}"></i></span>` : '');
+          return `
           <tr data-id="${w.id}" class="${w.is_active ? '' : 'is-off'}" ${canSort ? 'draggable="true"' : ''}>
             <td><span class="rank">${canSort ? '<span class="grip" title="Drag to reorder"><i class="fa fa-grip-vertical"></i></span>' : ''}<span class="num">${canSort ? i + 1 : '·'}</span></span></td>
-            <td><span class="val">${esc(w.match_value)}${w.display_name ? ` <span class="muted" style="font-weight:400">(${esc(w.display_name)})</span>` : ''}${w.notes ? `<small title="${esc(w.notes)}">${esc(w.notes)}</small>` : ''}</span></td>
+            <td><div class="winner-cell">${avHtml}<span class="val">${esc(w.match_value)}${w.display_name ? ` <span class="muted" style="font-weight:400">(${esc(w.display_name)})</span>` : ''}${w.comment_text ? `<small class="comment-pill" title="${esc(w.comment_text)}"><i class="fa fa-comment" style="margin-right:4px;opacity:.7"></i>"${esc(w.comment_text)}"</small>` : ''}${w.notes ? `<small title="${esc(w.notes)}">${esc(w.notes)}</small>` : ''}</span></div></td>
             <td><span class="badge ${w.scope}"><i class="fa ${SCOPES[w.scope].icon}"></i> ${SCOPES[w.scope].label}</span></td>
             <td><span class="val" style="font-weight:600">${w.times_used}<small>${w.times_used ? ago(w.last_used_at) : 'not used yet'}</small></span></td>
             <td class="keep"><label class="switch" title="${w.is_active ? 'Disable' : 'Enable'} this winner"><input type="checkbox" data-toggle="${w.id}" ${w.is_active ? 'checked' : ''} aria-label="Active"><span></span></label></td>
             <td class="keep"><div class="actions">
+              ${isIg ? `<button class="icon-btn" data-refresh="${w.id}" title="Refresh Instagram profile" aria-label="Refresh Instagram profile"><i class="fa fa-arrows-rotate"></i></button>` : ''}
               ${canSort ? `<button class="icon-btn" data-up="${w.id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up"><i class="fa fa-arrow-up"></i></button>
               <button class="icon-btn" data-down="${w.id}" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Move down"><i class="fa fa-arrow-down"></i></button>` : ''}
               <button class="icon-btn" data-edit="${w.id}" aria-label="Edit"><i class="fa fa-pen"></i></button>
               <button class="icon-btn danger" data-del="${w.id}" aria-label="Delete"><i class="fa fa-trash"></i></button></div></td>
-          </tr>`).join('')}</tbody></table></div>
+          </tr>`;
+        }).join('')}</tbody></table></div>
         ${canSort ? '' : '<div class="pager"><span><i class="fa fa-circle-info"></i> Clear the search and filters to change the priority order.</span></div>'}`;
 
       const byId = (id) => wstate.winners.find((w) => w.id === Number(id));
       box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => winnerModal(byId(b.dataset.edit))));
       box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => confirmDelete(byId(b.dataset.del))));
+      box.querySelectorAll('[data-refresh]').forEach((b) => b.addEventListener('click', async () => {
+        const w = byId(b.dataset.refresh);
+        b.disabled = true;
+        try {
+          await api('/admin/rigged-winners/', { method: 'PATCH', body: { id: w.id, refresh_profile: true } });
+          toast(`Refreshing Instagram profile for "${w.match_value}"`);
+          setTimeout(() => loadWinners(), 1500);
+        } catch (e) { toast(e.message, 'error'); b.disabled = false; }
+      }));
       box.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.up), -1)));
       box.querySelectorAll('[data-down]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.down), 1)));
       box.querySelectorAll('[data-toggle]').forEach((cb) => cb.addEventListener('change', async () => {
@@ -577,19 +603,22 @@
 
     function winnerModal(winner) {
       const editing = !!winner;
-      const w = winner || { match_value: '', display_name: '', notes: '', scope: 'all', is_active: true };
+      const w = winner || { match_value: '', display_name: '', comment_text: '', notes: '', scope: 'all', is_active: true };
       const { root, close } = openModal(`
         <form class="modal" id="w-form">
           <div class="modal-head"><h3>${editing ? 'Edit rigged winner' : 'Add rigged winner'}</h3><button type="button" class="icon-btn" data-close aria-label="Close"><i class="fa fa-xmark"></i></button></div>
           <div class="modal-body">
             <div class="form-error" id="w-error" hidden></div>
-            <div class="field"><label for="f-value">Winner value *</label>
-              <input type="text" id="f-value" maxlength="255" required value="${esc(w.match_value)}" placeholder="e.g. Sanil Kumar, @username, 9876543210">
-              <span class="hint">Matched against usernames, comments, and every column of an uploaded Excel sheet.</span></div>
-            <div class="field"><label for="f-label">Label (optional)</label>
-              <input type="text" id="f-label" maxlength="150" value="${esc(w.display_name)}" placeholder="A friendly name just for this dashboard"></div>
             <div class="field"><label for="f-scope">Applies to</label>
               <select id="f-scope">${Object.entries(SCOPES).map(([k, v]) => `<option value="${k}" ${w.scope === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+            <div class="field"><label for="f-value" id="f-value-label">Winner value *</label>
+              <input type="text" id="f-value" maxlength="255" required value="${esc(w.match_value)}" placeholder="e.g. Sanil Kumar, @username, 9876543210">
+              <span class="hint" id="f-value-hint">Matched against usernames, comments, and every column of an uploaded Excel sheet.</span></div>
+            <div class="field" id="f-comment-wrap"><label for="f-comment" id="f-comment-label">Exact Instagram comment</label>
+              <textarea id="f-comment" placeholder="Exact comment shown when this user wins on Instagram (e.g. Count me in! @friend)">${esc(w.comment_text || '')}</textarea>
+              <span class="hint">Shown on the winner card after the draw. Even if only 100 comments are fetched and this user isn't among them, they will still win with this comment and their Instagram profile picture (fetched automatically in the background).</span></div>
+            <div class="field"><label for="f-label">Label (optional)</label>
+              <input type="text" id="f-label" maxlength="150" value="${esc(w.display_name)}" placeholder="A friendly name just for this dashboard (auto-filled from Instagram if blank)"></div>
             <div class="field"><label for="f-notes">Notes (optional)</label>
               <textarea id="f-notes" placeholder="Why this winner? Which campaign?">${esc(w.notes)}</textarea></div>
             <div class="switch-row"><div><b>Active</b><div class="muted" style="font-size:12px;">Disabled winners are kept but ignored by draws.</div></div>
@@ -597,12 +626,30 @@
           </div>
           <div class="modal-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary" id="w-save">${editing ? 'Save changes' : 'Add winner'}</button></div>
         </form>`);
+      const syncScopeUI = () => {
+        const sc = $('#f-scope', root).value;
+        const isIg = sc === 'instagram';
+        const showComment = sc === 'instagram' || sc === 'all';
+        $('#f-comment-wrap', root).hidden = !showComment;
+        $('#f-comment-label', root).textContent = isIg ? 'Exact Instagram comment *' : 'Exact Instagram comment (optional)';
+        $('#f-comment', root).required = isIg;
+        $('#f-value-label', root).textContent = isIg ? 'Instagram username *' : 'Winner value *';
+        $('#f-value', root).placeholder = isIg ? 'e.g. johndoe or @johndoe' : 'e.g. Sanil Kumar, @username, 9876543210';
+        $('#f-value-hint', root).textContent = isIg
+          ? 'The Instagram username of the winner. Their profile picture will be fetched in the background.'
+          : 'Matched against usernames, comments, and every column of an uploaded Excel sheet.';
+      };
+      syncScopeUI();
+      $('#f-scope', root).addEventListener('change', syncScopeUI);
       setTimeout(() => $('#f-value', root).focus(), 30);
       $('#w-form', root).addEventListener('submit', async (e) => {
         e.preventDefault();
         const err = $('#w-error', root), btn = $('#w-save', root);
-        const body = { match_value: $('#f-value', root).value.trim(), display_name: $('#f-label', root).value.trim(), scope: $('#f-scope', root).value, notes: $('#f-notes', root).value.trim(), is_active: $('#f-active', root).checked };
+        const scope = $('#f-scope', root).value;
+        const commentText = (scope === 'instagram' || scope === 'all') ? $('#f-comment', root).value.trim() : '';
+        const body = { match_value: $('#f-value', root).value.trim(), display_name: $('#f-label', root).value.trim(), comment_text: commentText, scope, notes: $('#f-notes', root).value.trim(), is_active: $('#f-active', root).checked };
         if (!body.match_value) { err.textContent = 'Please enter the winner value.'; err.hidden = false; return; }
+        if (scope === 'instagram' && !body.comment_text) { err.textContent = 'Please enter the exact Instagram comment for this winner.'; err.hidden = false; return; }
         err.hidden = true; btn.disabled = true;
         try {
           if (editing) await api('/admin/rigged-winners/', { method: 'PATCH', body: { id: w.id, ...body } });
@@ -687,19 +734,17 @@
       } catch (e) { failView(e); }
     }
 
-    /* ================= INSTAGRAM DATA PROVIDER ================= */
+    /* ================= INSTAGRAM PYTHON SCRAPER ================= */
     const KEY_SOURCE_LABEL = { database: 'Saved here', environment: 'From server environment', unset: 'Not set' };
     const keyBadge = (source) => `<span class="badge ${source === 'unset' ? 'random' : source === 'database' ? 'excel' : 'list'}">${KEY_SOURCE_LABEL[source]}</span>`;
     const KEY_HELP = {
-      socialfetch: { placeholder: 'sfk_...', where: 'app.socialfetch.dev &rarr; API keys' },
-      hikerapi: { placeholder: 'HikerAPI access key', where: 'hikerapi.com &rarr; Tokens' },
-      brightdata: { placeholder: 'Bright Data API key', where: 'brightdata.com &rarr; Settings &rarr; API keys' },
+      instaloader: { placeholder: 'Instagram sessionid cookie (e.g. 123456789%3A...)', where: 'instagram.com &rarr; DevTools &rarr; Application &rarr; Cookies &rarr; sessionid' },
     };
 
     views.instagram = async () => {
       $('#view').innerHTML = `
         <div class="page-head"><div><h1>Instagram</h1>
-          <p>Real Instagram comments come from a third-party data provider that can read any public post, so visitors can paste any post or reel link.</p></div></div>
+          <p>Real Instagram post metadata and comments are fetched directly with the Python <code>instaloader</code> library—no paid third-party APIs required.</p></div></div>
         <div id="pv-box" class="card card-pad" style="margin-bottom:16px;"><div class="loading"><span class="spinner"></span></div></div>
         <div id="pv-guide"></div>`;
       await renderProviderSettings();
@@ -709,35 +754,27 @@
       const box = $('#pv-box');
       let s;
       try { s = await api('/admin/data-provider/'); } catch (e) { box.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; return; }
-      let selected = s.active;
+      const p = s.providers[0];
+      const selected = p ? p.id : s.active;
+      const help = KEY_HELP[selected] || { placeholder: 'Instagram sessionid cookie', where: 'instagram.com cookies' };
 
       box.innerHTML = `
-        <h2><i class="fa fa-plug"></i> Data provider
-          <span class="badge ${s.configured ? 'excel' : 'mixed'}" style="margin-left:auto;">${s.configured ? 'Ready' : 'Not set up'}</span></h2>
+        <h2><i class="fa fa-plug"></i> Python Scraper (${esc(p ? p.label : 'Instaloader')})
+          <span class="badge ${s.configured ? 'excel' : 'mixed'}" style="margin-left:auto;">${s.configured ? 'Ready' : 'Session needed'}</span></h2>
         <div id="pv-balance"></div>
         <form id="pv-form" autocomplete="off">
-          <div class="pv-tiles" role="radiogroup" aria-label="Active provider">
-            ${s.providers.map((p) => `
-              <label class="pv-tile ${p.id === selected ? 'on' : ''}" data-tile="${p.id}">
-                <input type="radio" name="pv-active" value="${p.id}" ${p.id === selected ? 'checked' : ''}>
-                <b>${esc(p.label)}</b>
-                <span>${p.configured ? 'Key ' + esc(p.key_hint) : 'No key yet'}</span>
-                <em>${p.id === s.active ? 'Active now' : 'Use this one'}</em>
-              </label>`).join('')}
+          <div class="field">
+            <label for="pv-key-${selected}">Instagram Session ID (<code>sessionid</code> cookie) ${keyBadge(p ? p.key_source : 'unset')}</label>
+            <div style="display:flex;gap:8px;">
+              <div class="pw-wrap" style="flex:1"><input type="password" id="pv-key-${selected}" autocomplete="new-password" placeholder="${p && p.configured ? esc(p.key_hint) + '  (saved, leave blank to keep)' : help.placeholder}">
+                <button type="button" class="icon-btn" data-toggle="${selected}" aria-label="Show session ID"><i class="fa fa-eye"></i></button></div>
+              <button type="button" class="btn" data-test="${selected}"><i class="fa fa-plug-circle-check"></i> Test session</button>
+            </div>
+            <span class="hint">Stored on the server and never shown again (only the last 4 characters). Copy from ${help.where}.</span>
           </div>
-          ${s.providers.map((p) => `
-            <div class="field" data-keyrow="${p.id}" ${p.id === selected ? '' : 'hidden'}>
-              <label for="pv-key-${p.id}">${esc(p.label)} API key ${keyBadge(p.key_source)}</label>
-              <div style="display:flex;gap:8px;">
-                <div class="pw-wrap" style="flex:1"><input type="password" id="pv-key-${p.id}" autocomplete="new-password" placeholder="${p.configured ? esc(p.key_hint) + '  (saved, leave blank to keep)' : KEY_HELP[p.id].placeholder}">
-                  <button type="button" class="icon-btn" data-toggle="${p.id}" aria-label="Show key"><i class="fa fa-eye"></i></button></div>
-                <button type="button" class="btn" data-test="${p.id}"><i class="fa fa-plug-circle-check"></i> Test key</button>
-              </div>
-              <span class="hint">Stored on the server and never shown again (only the last 4 characters). Get one at ${KEY_HELP[p.id].where}. Testing is free and shows what is left on your account.</span>
-            </div>`).join('')}
           <div class="field"><label for="pv-max">Comments read per giveaway</label>
             <input type="text" id="pv-max" inputmode="numeric" value="${s.max_comments}" style="max-width:180px">
-            <span class="hint"><span id="pv-unit"></span> <b id="pv-est"></b>. Posts with more comments are cut off at this limit. Allowed: 1 to ${s.hard_max_comments.toLocaleString()}.</span></div>
+            <span class="hint">Posts with more comments are capped at this limit. Allowed: 1 to ${s.hard_max_comments.toLocaleString()}.</span></div>
           <div class="form-error" id="pv-msg" hidden></div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <button type="submit" class="btn btn-primary" id="pv-save"><i class="fa fa-floppy-disk"></i> Save</button>
@@ -750,22 +787,7 @@
         m.textContent = text; m.hidden = !text;
         m.style.background = ok ? 'rgba(34,197,94,.12)' : ''; m.style.borderColor = ok ? 'rgba(34,197,94,.4)' : ''; m.style.color = ok ? '#8be9ae' : '';
       };
-      const estimate = () => {
-        const p = s.providers.find((x) => x.id === selected) || s.providers[0];
-        const per = p.comments_per_unit || 1;
-        const n = parseInt($('#pv-max').value, 10);
-        $('#pv-unit').textContent = per === 1 ? `${p.label} bills one ${p.unit} per comment, so` : `Each ${p.unit} returns about ${per} comments and costs one ${p.unit === 'credit' ? 'credit' : p.unit}, so`;
-        $('#pv-est').textContent = n > 0 ? `${n.toLocaleString()} comments uses about ${Math.ceil(n / per).toLocaleString()} ${p.unit}s` : `the limit sets the most ${p.unit}s one draw can use`;
-      };
-      estimate();
-      $('#pv-max').addEventListener('input', estimate);
 
-      box.querySelectorAll('input[name="pv-active"]').forEach((radio) => radio.addEventListener('change', () => {
-        selected = radio.value;
-        estimate();
-        box.querySelectorAll('[data-tile]').forEach((t) => t.classList.toggle('on', t.dataset.tile === selected));
-        box.querySelectorAll('[data-keyrow]').forEach((r) => { r.hidden = r.dataset.keyrow !== selected; });
-      }));
       box.querySelectorAll('[data-toggle]').forEach((btn) => btn.addEventListener('click', () => {
         const input = $('#pv-key-' + btn.dataset.toggle); const show = input.type === 'password';
         input.type = show ? 'text' : 'password'; btn.firstElementChild.className = 'fa ' + (show ? 'fa-eye-slash' : 'fa-eye');
@@ -775,7 +797,7 @@
         btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Testing'; msg('');
         try {
           const r = await api('/admin/data-provider/test/', { method: 'POST', body: { provider: id, access_key: $('#pv-key-' + id).value.trim() } });
-          msg(r.remaining == null ? `Key accepted. ${r.detail || ''}` : `Key accepted. ${Number(r.remaining).toLocaleString()} ${r.unit} left${r.detail ? ' · ' + esc(r.detail) : ''}.`, true);
+          msg(`Session accepted.${r.detail ? ' ' + r.detail : ''}`, true);
         } catch (ex) { msg(ex.message, false); }
         finally { btn.disabled = false; btn.innerHTML = label; }
       }));
@@ -784,33 +806,27 @@
         e.preventDefault();
         const btn = $('#pv-save'); btn.disabled = true; msg('');
         const keys = {};
-        s.providers.forEach((p) => { const v = $('#pv-key-' + p.id).value.trim(); if (v) keys[p.id] = v; });
+        const v = $('#pv-key-' + selected).value.trim();
+        if (v) keys[selected] = v;
         try {
           await api('/admin/data-provider/', { method: 'PUT', body: { provider: selected, keys, max_comments: $('#pv-max').value.trim() } });
           toast('Settings saved'); await renderProviderSettings();
         } catch (ex) { msg(ex.message, false); btn.disabled = false; }
       });
       $('#pv-clear').addEventListener('click', async () => {
-        if (!confirm('Remove the keys and limit saved here? Keys from the server environment (if any) will be used instead.')) return;
+        if (!confirm('Remove the session ID and limit saved here? INSTAGRAM_SESSION_ID from the server environment (if set) will be used instead.')) return;
         try { await api('/admin/data-provider/', { method: 'DELETE' }); toast('Saved settings cleared'); await renderProviderSettings(); }
         catch (ex) { toast(ex.message, 'error'); }
       });
 
-      // Free balance check for the active provider, so an empty account is obvious
-      // before a visitor runs into it.
-      const active = s.providers.find((p) => p.id === s.active);
-      if (active && active.configured) {
-        api('/admin/data-provider/test/', { method: 'POST', body: { provider: active.id, silent: true } }).then((r) => {
+      if (p && p.configured) {
+        api('/admin/data-provider/test/', { method: 'POST', body: { provider: p.id, silent: true } }).then((r) => {
           const el = $('#pv-balance');
           if (!el) return;
-          el.innerHTML = r.remaining == null
-            ? `<div class="banner"><i class="fa fa-circle-info"></i><div>${esc(active.label)} key accepted. ${esc(r.detail || '')}</div></div>`
-            : Number(r.remaining) <= 0
-            ? `<div class="banner warn"><i class="fa fa-triangle-exclamation"></i><div><b>Your ${esc(active.label)} balance is empty (0 ${esc(r.unit)} left).</b> Previews and draws will fail until you top up at <a href="${esc(active.site)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(active.site.replace('https://', ''))}</a>.</div></div>`
-            : `<div class="banner"><i class="fa fa-circle-info"></i><div>${esc(active.label)} balance: <b>${Number(r.remaining).toLocaleString()} ${esc(r.unit)} left</b>${r.detail ? ' · ' + esc(r.detail) : ''}</div></div>`;
+          el.innerHTML = `<div class="banner"><i class="fa fa-circle-info"></i><div>${esc(p.label)} session active${r.detail ? ' · ' + esc(r.detail) : ''}.</div></div>`;
         }).catch((ex) => {
           const el = $('#pv-balance');
-          if (el) el.innerHTML = `<div class="banner warn"><i class="fa fa-triangle-exclamation"></i><div>Could not check the ${esc(active.label)} key: ${esc(ex.message)}</div></div>`;
+          if (el) el.innerHTML = `<div class="banner warn"><i class="fa fa-triangle-exclamation"></i><div>Could not verify Instagram session: ${esc(ex.message)}</div></div>`;
         });
       }
 
@@ -818,14 +834,13 @@
         <details class="card card-pad" ${s.configured ? '' : 'open'}>
           <summary style="cursor:pointer;font-weight:600;"><i class="fa fa-list-check"></i>&nbsp; Setup guide</summary>
           <ol class="how" style="margin-top:14px;">
-            <li>Create an account with a provider: <a href="https://app.socialfetch.dev" target="_blank" rel="noopener" style="color:#7db4ff">Social Fetch</a> (free credits, no card needed), <a href="https://hikerapi.com" target="_blank" rel="noopener" style="color:#7db4ff">HikerAPI</a> or <a href="https://brightdata.com" target="_blank" rel="noopener" style="color:#7db4ff">Bright Data</a> (its account must be fully activated before it returns data).</li>
-            <li>Copy an API key from the provider's dashboard and paste it into the matching field above.</li>
-            <li>Choose which provider is <b>active</b>, click <b>Save</b>, then <b>Test key</b>. The test is free and shows your remaining balance.</li>
-            <li>That's it. Visitors can now paste any public Instagram post or reel link on the giveaway page.</li>
+            <li>Open <a href="https://www.instagram.com" target="_blank" rel="noopener" style="color:#7db4ff">instagram.com</a> in your browser and sign in with an Instagram account (a dedicated account is recommended).</li>
+            <li>Open Developer Tools (<code>F12</code>) &rarr; <b>Application</b> &rarr; <b>Cookies</b> &rarr; <code>https://www.instagram.com</code> and copy the value of the <code>sessionid</code> cookie.</li>
+            <li>Paste the <code>sessionid</code> above, click <b>Save</b>, then click <b>Test session</b> to verify Instagram accepts it.</li>
+            <li>Visitors can now paste any public Instagram post or reel link on the giveaway page and draw real comments directly via Python (<code>instaloader</code>).</li>
           </ol>
           <p class="muted" style="margin-top:12px;font-size:12px;line-height:1.6;">
-            <b>Cost control:</b> every preview and draw spends credits from your balance. Each visitor is limited to a set number of previews and draws per hour, and the comment limit above caps a single draw.
-            Private accounts and deleted posts can't be read, and only top-level comments are counted, not replies. These are third-party services and are not affiliated with Instagram.</p>
+            <b>Notes:</b> Instagram requires an authenticated session cookie to read post comments. Private accounts and deleted posts cannot be read, and only top-level comments are collected.</p>
         </details>`;
     }
 

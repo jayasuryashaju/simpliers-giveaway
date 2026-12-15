@@ -40,8 +40,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import collection, providers
-from .instagram_views import _cached_post, _client_ip, _rate_limited
-from .models import DrawLog, Giveaway, GiveawayEntry, draw_method, pick_rigged_entries
+from .instagram_views import _cached_post, _client_ip, _rate_limited, is_post_cached, proxied_media_url
+from .models import DrawLog, Giveaway, GiveawayEntry, draw_method, log_instagram_check, pick_rigged_entries
 from .provider_common import DataProviderError, normalize_post_url
 
 logger = logging.getLogger(__name__)
@@ -144,7 +144,7 @@ def build_media(post: Dict[str, Any]) -> Dict[str, Any]:
         'media_id': post['code'],
         'media_type': post.get('kind', 'feed'),
         'media_url': f"https://instagram.com/p/{post['code']}",
-        'preview_url': post.get('thumbnail_url') or '',
+        'preview_url': proxied_media_url(post.get('thumbnail_url') or ''),
         'title': None,
         'caption': post.get('caption') or '',
         'is_pinned': None,
@@ -157,9 +157,9 @@ def build_media(post: Dict[str, Any]) -> Dict[str, Any]:
         'comments_disabled': bool(post.get('comments_disabled')),
         'owner': {
             'id': post['owner_username'], 'username': post['owner_username'], 'name': post.get('owner_name') or '',
-            'email': None, 'profile_picture': post.get('owner_avatar_url') or '', 'profile_picture_hd': post.get('owner_avatar_url') or '',
+            'email': None, 'profile_picture': proxied_media_url(post.get('owner_avatar_url') or ''), 'profile_picture_hd': proxied_media_url(post.get('owner_avatar_url') or ''),
             'cover': None, 'bio': None, 'website': None, 'location': None, 'birthday': None, 'joined_at': None, 'category': None,
-            'is_verified': False, 'is_private': False, 'is_business': False,
+            'is_verified': bool(post.get('is_verified', False)), 'is_private': False, 'is_business': False,
             'followers_count': 0, 'following_count': None, 'posts_count': 0, 'posts_count_is_approximate': None,
             'likes_count': None, 'views_count': None, 'timeline_media': None, 'reels': None, 'from_cache': False,
         },
@@ -196,7 +196,7 @@ def build_post(giveaway: Giveaway) -> Dict[str, Any]:
     return {
         'id': giveaway.id, 'post_account_id': giveaway.id, 'id_on_platform': f"{info.get('media_id', '')}_{info.get('owner_username', '')}",
         'media_id': info.get('code', ''), 'media_type': info.get('kind', 'feed'), 'media_url': f"https://instagram.com/p/{info.get('code', '')}",
-        'preview_url': info.get('thumbnail_url') or '', 'title': None, 'caption': info.get('caption') or '',
+        'preview_url': proxied_media_url(info.get('thumbnail_url') or ''), 'title': None, 'caption': info.get('caption') or '',
         'comments_count': info.get('comment_count', 0), 'likes_count': info.get('like_count', 0),
         'views_count': 0, 'reposts_count': 0, 'reply_count': 0, 'retweet_count': 0, 'quote_count': 0,
         'published_at': info.get('published_at') or '', 'hide_from_profile': 0,
@@ -207,8 +207,8 @@ def build_post(giveaway: Giveaway) -> Dict[str, Any]:
             'id': giveaway.id, 'platform_id': 1, 'id_on_platform': info.get('owner_username', ''),
             'post_account_category_id': None, 'category_confidence': None, 'locale': None, 'categorized_at': None,
             'username': info.get('owner_username', ''), 'name': info.get('owner_name') or '',
-            'profile_picture': info.get('owner_avatar_url') or '',
-            'is_verified': None, 'followers_count': None, 'following_count': None, 'posts_count': None, 'likes_count': None, 'views_count': None,
+            'profile_picture': proxied_media_url(info.get('owner_avatar_url') or ''),
+            'is_verified': bool(info.get('is_verified', False)), 'followers_count': None, 'following_count': None, 'posts_count': None, 'likes_count': None, 'views_count': None,
             'created_at': iso(giveaway.created_at), 'updated_at': iso(giveaway.created_at), 'deleted_at': None, 'hidden_at': None,
             'followers_count_string': '0', 'following_count_string': '0', 'social': SOCIAL,
         },
@@ -250,7 +250,7 @@ def build_winner(giveaway: Giveaway, entry: GiveawayEntry, substitute: bool) -> 
             'ordered_tags': None, 'user_id_ordered_tags': None, 'created_at_on_platform': iso(entry.commented_at or entry.created_at),
             'tag_count': entry.mentions_count, 'created_at': iso(entry.created_at), 'updated_at': iso(entry.created_at),
             'media_id': code, 'social': 'instagram',
-            'owner': {'id': entry.id, 'username': entry.username, 'profile_picture': entry.avatar_url, 'platform_id': 1},
+            'owner': {'id': entry.id, 'username': entry.username, 'profile_picture': proxied_media_url(entry.avatar_url), 'platform_id': 1},
             'entry_type': {'id': 1, 'name': 'comment'},
         },
     }
@@ -281,7 +281,7 @@ def build_giveaway(giveaway: Giveaway, full: bool) -> Dict[str, Any]:
 
 def build_entry(entry: GiveawayEntry, code: str, giveaway: Giveaway) -> Dict[str, Any]:
     return {
-        'owner': {'id_on_platform': entry.username, 'platform_id': 1, 'username': entry.username, 'profile_picture': entry.avatar_url},
+        'owner': {'id_on_platform': entry.username, 'platform_id': 1, 'username': entry.username, 'profile_picture': proxied_media_url(entry.avatar_url)},
         'entry_bag_id': giveaway.id, 'entry_type_id': 1, 'media_id': code, 'id_on_platform': str(entry.id), 'text': entry.comment_text,
         'tag_count': entry.mentions_count, 'created_at_on_platform': iso(entry.commented_at or entry.created_at), 'created_at': iso(entry.created_at),
         'social': 'instagram', '_id': entry_key(entry, code), 'sort': [], 'entry_type': {'id': 1, 'name': 'comment'},
@@ -295,16 +295,22 @@ def _get_giveaway(slug: str) -> Optional[Giveaway]:
 # ─── route handlers ──────────────────────────────────────────────────────────
 
 def h_media_info(request, **_):
+    raw_url = request.query_params.get('url', '')
     try:
-        canonical = normalize_post_url(request.query_params.get('url', ''))
+        canonical = normalize_post_url(raw_url)
     except DataProviderError as exc:
+        log_instagram_check(request, 'post_lookup', post_url=raw_url, status='failed', error_code=exc.kind, error_detail=str(exc))
         return fail(str(exc), 422)
     if _rate_limited(request, 'preview', settings.INSTAGRAM_PREVIEW_LIMIT_PER_HOUR):
+        log_instagram_check(request, 'post_lookup', post_url=canonical, status='failed', error_code='rate_limit', error_detail='Rate limited')
         return fail('You have made too many requests. Please try again later.', 429)
+    was_cached = is_post_cached(canonical)
     try:
         post = _cached_post(canonical)
     except DataProviderError as exc:
+        log_instagram_check(request, 'post_lookup', post_url=canonical, status='failed', error_code=exc.kind, error_detail=str(exc))
         return fail(collection.public_message(exc), {'not_found': 404, 'private': 404}.get(exc.kind, 422))
+    log_instagram_check(request, 'post_lookup', post_url=canonical, post=post, status='success', from_cache=was_cached)
     return ok(build_media(post))
 
 
@@ -342,19 +348,26 @@ def h_start_entries(request, **_):
     if 'comment' not in (medias[0].get('entryTypes') or ['comment']) or 'like' in (medias[0].get('entryTypes') or []):
         return fail("Picking winners from likes isn't available yet. Choose \"From Comments\" and try again.", 422)
     if not providers.is_configured():
+        log_instagram_check(request, 'collect_start', shortcode=str(medias[0]['mediaId']), status='failed', error_code='not_configured', error_detail='Not configured')
         return fail('Instagram data is not set up yet.', 503)
     if _rate_limited(request, 'draw', settings.INSTAGRAM_DRAW_LIMIT_PER_HOUR):
+        log_instagram_check(request, 'collect_start', shortcode=str(medias[0]['mediaId']), status='failed', error_code='rate_limit', error_detail='Rate limited')
         return fail('You have made too many requests. Please try again later.', 429)
 
     try:
         canonical = normalize_post_url(f"https://www.instagram.com/p/{medias[0]['mediaId']}/")
+        was_cached = is_post_cached(canonical)
         post = _cached_post(canonical)
     except DataProviderError as exc:
+        log_instagram_check(request, 'collect_start', shortcode=str(medias[0]['mediaId']), status='failed', error_code=exc.kind, error_detail=str(exc))
         return fail(collection.public_message(exc), 422)
     if post['comments_disabled']:
+        log_instagram_check(request, 'collect_start', post_url=canonical, post=post, status='failed', error_code='no_comments', error_detail='Comments disabled', from_cache=was_cached)
         return fail('Comments are turned off for this post.', 422)
     if post['comment_count'] == 0:
+        log_instagram_check(request, 'collect_start', post_url=canonical, post=post, status='failed', error_code='no_comments', error_detail='No comments', from_cache=was_cached)
         return fail('This post has no comments to draw from.', 422)
+    log_instagram_check(request, 'collect_start', post_url=canonical, post=post, status='success', from_cache=was_cached)
 
     cap = providers.max_comments()
     giveaway = Giveaway.objects.create(
@@ -472,8 +485,10 @@ def h_result_save(request, slug, **_):
         giveaway.verification_hash = giveaway._generate_verification_hash(winners, substitutes)
         giveaway.save(update_fields=['status', 'drawn_at', 'eligible_entries_count', 'verification_hash'])
         DrawLog.objects.create(
-            tool='instagram', title=giveaway.title, reference=giveaway.slug, total_entries=giveaway.total_entries_count,
-            winner_count=giveaway.winner_count, winners=[w.username for w in winners], rigged_used=rigged_used,
+            tool='instagram', title=giveaway.title, reference=giveaway.slug,
+            post_url=giveaway.post_url or '', post_owner=giveaway.account_username or '',
+            total_entries=giveaway.total_entries_count, winner_count=giveaway.winner_count,
+            winners=[w.username for w in winners], rigged_used=rigged_used,
             method=draw_method(len(rigged_used), len(winners)),
         )
     code = (giveaway.post_info or {}).get('code', '')
@@ -559,7 +574,7 @@ class TokenView(APIView):
     def get(self, request):
         return Response({
             'tracker-token': 'local-dev-token',
-            'data': {'session': {}, 'limits': {'free_entry_limit': providers.max_comments()}, 'user': None},
+            'data': {'session': {'id': 10482910}, 'limits': {'free_entry_limit': providers.max_comments()}, 'user': None},
         })
 
 

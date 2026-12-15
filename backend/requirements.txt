@@ -21,5 +21,6 @@ psycopg2-binary==2.9.10
 gunicorn==23.0.0
 whitenoise==6.8.2
 
-# ─── Instagram Graph API ──────────────────────────────────────────────────────
+# ─── Instagram (Python Library) ──────────────────────────────────────────────
 requests==2.34.2
+instaloader==4.16.1

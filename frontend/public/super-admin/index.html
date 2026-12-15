@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Admin Console</title>
+  <meta name="robots" content="noindex,nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <script src="/js/backend_api.js"></script>
+  <style>
+    :root {
+      --bg: #07080d;
+      --surface: #10121b;
+      --surface-2: #161925;
+      --surface-3: #1d2130;
+      --border: #252a3b;
+      --text: #eef0f6;
+      --muted: #8a90a6;
+      --primary: #e0003b;
+      --primary-hover: #c50034;
+      --primary-soft: rgba(224, 0, 59, 0.14);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.15);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.14);
+      --sidebar-w: 248px;
+      --radius: 12px;
+      --font: 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font);
+      background: radial-gradient(circle at top right, rgba(224, 0, 59, 0.08), transparent 40%), var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--info); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    button, input, select { font-family: inherit; font-size: inherit; color: inherit; }
+
+    /* Login Gate */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .login-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      border: 1px solid rgba(224, 0, 59, 0.35);
+      color: #ff6b90;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .login-card h1 { font-size: 21px; font-weight: 700; margin-bottom: 4px; }
+    .login-card p.sub { color: var(--muted); font-size: 12.5px; margin-bottom: 22px; }
+
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .input, .select {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 12px;
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .input:focus, .select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 16px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, opacity .15s;
+    }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-ghost {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-ghost:hover:not(:disabled) { background: var(--surface-3); }
+    .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 7px; }
+    .err-box {
+      display: none;
+      background: var(--danger-soft);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+    }
+    .err-box.show { display: block; }
+
+    /* Shell */
+    .app { display: none; min-height: 100vh; }
+    .app.active { display: flex; }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 8px 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--primary), #9b0029);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-size: 14px;
+    }
+    .brand-text strong { display: block; font-size: 14px; font-weight: 700; line-height: 1.2; }
+    .brand-text span { font-size: 11px; color: #ff6b90; font-weight: 500; }
+
+    .nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .nav button {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: background .15s, color .15s;
+    }
+    .nav button:hover { background: var(--surface-2); color: var(--text); }
+    .nav button.active { background: var(--primary-soft); color: #fff; }
+    .nav button.active i { color: #ff5c86; }
+    .nav-pill {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      color: var(--muted);
+    }
+    .sidebar-foot {
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sidebar-note { font-size: 11px; color: var(--muted); padding: 0 4px; }
+
+    .main {
+      flex: 1;
+      min-width: 0;
+      padding: 26px 30px 48px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .topbar h2 { font-size: 20px; font-weight: 700; }
+    .topbar p { color: var(--muted); font-size: 12.5px; }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; }
+
+    /* Cards & Grids */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 500; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .kpi-val { font-size: 26px; font-weight: 700; line-height: 1.1; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .panel-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .panel-title { font-size: 14.5px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .filters .input { width: 220px; padding: 7px 10px; font-size: 12.5px; }
+    .filters .select { width: auto; min-width: 140px; padding: 7px 10px; font-size: 12.5px; }
+
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      font-size: 12.5px;
+    }
+    th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+    tr:hover td { background: rgba(255, 255, 255, 0.015); }
+    tr:last-child td { border-bottom: none; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .b-rigged { background: var(--primary-soft); color: #ff6b90; border: 1px solid rgba(224, 0, 59, 0.35); }
+    .b-mixed { background: var(--warn-soft); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .b-random { background: var(--surface-3); color: var(--muted); border: 1px solid var(--border); }
+    .b-ok { background: var(--ok-soft); color: #4ade80; }
+    .b-fail { background: var(--danger-soft); color: #f87171; }
+    .b-info { background: var(--info-soft); color: #7dd3fc; }
+    .b-muted { background: var(--surface-3); color: var(--muted); }
+
+    .chip-list { display: flex; flex-wrap: wrap; gap: 4px; }
+    .winner-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .winner-chip.is-rigged {
+      background: var(--primary-soft);
+      border-color: rgba(224, 0, 59, 0.45);
+      color: #ff8aa8;
+      font-weight: 600;
+    }
+    .post-cell { max-width: 260px; word-break: break-word; }
+    .sub-line { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+
+    .pager {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .pager-btns { display: flex; gap: 6px; }
+
+    .empty { padding: 36px 18px; text-align: center; color: var(--muted); }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    @media (max-width: 900px) {
+      .app.active { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; }
+      .nav { flex-direction: row; flex-wrap: wrap; }
+      .nav button { width: auto; }
+      .main { padding: 18px 16px 36px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Exclusive Super Admin Login -->
+  <div id="loginView" class="login-wrap">
+    <form id="loginForm" class="login-card">
+      <div class="login-badge"><i class="fa-solid fa-shield-halved"></i> Super Admin Only</div>
+      <h1>Super Admin Console</h1>
+      <p class="sub">Exclusive audit access for rigged contests, Instagram link checks, and admin activity.</p>
+      <div id="loginErr" class="err-box"></div>
+      <div class="field">
+        <label for="saUser">Super Admin Username</label>
+        <input id="saUser" class="input" type="text" autocomplete="username" placeholder="Enter super admin username" required />
+      </div>
+      <div class="field">
+        <label for="saPass">Password</label>
+        <input id="saPass" class="input" type="password" autocomplete="current-password" placeholder="Enter password" required />
+      </div>
+      <button id="loginBtn" class="btn btn-primary" type="submit" style="width:100%; margin-top:6px;">
+        <i class="fa-solid fa-lock-open"></i> Sign In to Super Admin
+      </button>
+    </form>
+  </div>
+
+  <!-- Super Admin Dashboard -->
+  <div id="appView" class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon"><i class="fa-solid fa-eye"></i></div>
+        <div class="brand-text">
+          <strong>Super Admin</strong>
+          <span>Exclusive Audit Panel</span>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Super Admin sections">
+        <button type="button" class="active" data-tab="overview">
+          <i class="fa-solid fa-gauge-high"></i> Overview
+        </button>
+        <button type="button" data-tab="rigged">
+          <i class="fa-solid fa-trophy"></i> Rigged Contests
+          <span id="navRiggedCount" class="nav-pill">0</span>
+        </button>
+        <button type="button" data-tab="checks">
+          <i class="fa-brands fa-instagram"></i> IG Check Log
+          <span id="navChecksCount" class="nav-pill">0</span>
+        </button>
+        <button type="button" data-tab="admins">
+          <i class="fa-solid fa-user-secret"></i> Admin Logins &amp; Audit
+          <span id="navAdminCount" class="nav-pill">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="sidebar-note">
+          Invisible to regular admin accounts. Sessions stay isolated from <span class="mono">/admin</span>.
+        </div>
+        <button id="logoutBtn" type="button" class="btn btn-ghost btn-sm" style="width:100%;">
+          <i class="fa-solid fa-right-from-bracket"></i> Sign Out
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div>
+          <h2 id="pageTitle">Audit Overview</h2>
+          <p id="pageSub">Real-time record of rigged contests, Instagram link checks, and admin activity.</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="lastUpdated" class="sub-line" style="margin:0;"></span>
+          <button id="refreshBtn" type="button" class="btn btn-ghost btn-sm">
+            <i class="fa-solid fa-rotate"></i> Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- OVERVIEW TAB -->
+      <section id="tab-overview" class="tab-pane active">
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="kpi-label"><span>Rigged Contests</span><i class="fa-solid fa-trophy" style="color:#ff6b90;"></i></div>
+            <div id="kpiRiggedTotal" class="kpi-val">-</div>
+            <div id="kpiRiggedSub" class="kpi-sub">-</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><span>Instagram Checks</span><i class="fa-brands fa-instagram" style="color:var(--info);"></i></div>
+            <div id="kpiChecksTotal" class="kpi-val">-</div>
+            <div id="kpiChecksSub" class="kpi-sub">-</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><span>Unique Posts Checked</span><i class="fa-solid fa-link" style="color:var(--ok);"></i></div>
+            <div id="kpiUniquePosts" class="kpi-val">-</div>
+            <div id="kpiFailedSub" class="kpi-sub">-</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><span>Admin Logins &amp; Actions</span><i class="fa-solid fa-shield" style="color:var(--warn);"></i></div>
+            <div id="kpiAdminActions" class="kpi-val">-</div>
+            <div id="kpiAdminLoginsSub" class="kpi-sub">-</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i class="fa-solid fa-trophy" style="color:#ff6b90;"></i> Latest Rigged Contests</div>
+            <button type="button" class="btn btn-ghost btn-sm" data-jump="rigged">View all</button>
+          </div>
+          <div id="ovRiggedBody" class="table-wrap"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i class="fa-brands fa-instagram" style="color:var(--info);"></i> Latest Instagram Check Log</div>
+            <button type="button" class="btn btn-ghost btn-sm" data-jump="checks">View all</button>
+          </div>
+          <div id="ovChecksBody" class="table-wrap"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i class="fa-solid fa-user-clock" style="color:var(--warn);"></i> Latest Admin Logins &amp; Actions</div>
+            <button type="button" class="btn btn-ghost btn-sm" data-jump="admins">View all</button>
+          </div>
+          <div id="ovAdminsBody" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- RIGGED CONTESTS TAB -->
+      <section id="tab-rigged" class="tab-pane">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i class="fa-solid fa-trophy" style="color:#ff6b90;"></i> Rigged Contests Log</div>
+            <div class="filters">
+              <input id="riggedSearch" class="input" type="search" placeholder="Search post, owner, winner, title..." />
+              <select id="riggedMethod" class="select">
+                <option value="rigged_only" selected>Rigged + Partly rigged</option>
+                <option value="rigged">Rigged only</option>
+                <option value="mixed">Partly rigged only</option>
+                <option value="all">All draws (incl. Random)</option>
+              </select>
+              <select id="riggedTool" class="select">
+                <option value="">All tools</option>
+                <option value="instagram">Instagram</option>
+                <option value="excel">Excel</option>
+                <option value="list">List</option>
+              </select>
+            </div>
+          </div>
+          <div id="riggedTable" class="table-wrap"></div>
+          <div id="riggedPager" class="pager"></div>
+        </div>
+      </section>
+
+      <!-- INSTAGRAM CHECKS TAB -->
+      <section id="tab-checks" class="tab-pane">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i class="fa-brands fa-instagram" style="color:var(--info);"></i> Instagram Check Log</div>
+            <div class="filters">
+              <input id="checksSearch" class="input" type="search" placeholder="Search post URL, shortcode, @owner, IP..." />
+              <select id="checksStatus" class="select">
+                <option value="">All statuses</option>
+                <option value="success">Success</option>
+                <option value="failed">Failed</option>
+              </select>
+              <select id="checksSource" class="select">
+                <option value="">All check types</option>
+                <option value="post_lookup">Post lookup</option>
+                <option value="collect_start">Contest start</option>
+                <option value="session_test">Admin session test</option>
+              </select>
+            </div>
+          </div>
+          <div id="checksTable" class="table-wrap"></div>
+          <div id="checksPager" class="pager"></div>
+        </div>
+      </section>
+
+      <!-- ADMIN LOGS TAB -->
+      <section id="tab-admins" class="tab-pane">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title"><i class="fa-solid fa-user-secret" style="color:var(--warn);"></i> Admin Logins &amp; Activity Log</div>
+            <div class="filters">
+              <input id="adminsSearch" class="input" type="search" placeholder="Search action, target, detail, IP..." />
+              <select id="adminsAction" class="select">
+                <option value="">All admin events</option>
+                <option value="logins">Logins &amp; failed logins</option>
+                <option value="admin.login">Successful logins only</option>
+                <option value="admin.login_failed">Failed logins only</option>
+              </select>
+            </div>
+          </div>
+          <div id="adminsTable" class="table-wrap"></div>
+          <div id="adminsPager" class="pager"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const API = (window.SimpliersBackendAPI && window.SimpliersBackendAPI.config && window.SimpliersBackendAPI.config.BASE_URL) || '/backend-api';
+      const TOKEN_KEY = 'simpliers_super_admin_token_v1';
+
+      const state = {
+        tab: 'overview',
+        riggedPage: 1,
+        checksPage: 1,
+        adminsPage: 1,
+      };
+
+      const el = (id) => document.getElementById(id);
+
+      function getToken() {
+        try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+      }
+      function setToken(tok) {
+        try { tok ? localStorage.setItem(TOKEN_KEY, tok) : localStorage.removeItem(TOKEN_KEY); } catch {}
+      }
+
+      function esc(val) {
+        return String(val == null ? '' : val)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function safeHttpUrl(raw) {
+        const str = String(raw || '').trim();
+        if (!str) return '';
+        try {
+          const parsed = new URL(str);
+          return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+        } catch {
+          return '';
+        }
+      }
+
+      function fmtDate(iso) {
+        if (!iso) return '-';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return esc(iso);
+        return d.toLocaleString(undefined, {
+          year: 'numeric', month: 'short', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+      }
+
+      async function apiFetch(path, opts) {
+        const tok = getToken();
+        const res = await fetch(API + path, {
+          ...opts,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tok ? { 'Authorization': 'Bearer ' + tok } : {}),
+            ...(opts && opts.headers ? opts.headers : {}),
+          },
+        });
+        if (res.status === 401) {
+          setToken('');
+          showLogin('Super admin session expired or unauthorized.');
+          throw new Error('Unauthorized');
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || 'Request failed (' + res.status + ')');
+        return data;
+      }
+
+      function showLogin(msg) {
+        el('appView').classList.remove('active');
+        el('loginView').style.display = 'flex';
+        const err = el('loginErr');
+        if (msg) {
+          err.textContent = msg;
+          err.classList.add('show');
+        } else {
+          err.classList.remove('show');
+        }
+      }
+
+      function showApp() {
+        el('loginView').style.display = 'none';
+        el('appView').classList.add('active');
+        loadActiveTab();
+      }
+
+      const TAB_META = {
+        overview: ['Audit Overview', 'Summary of rigged contest executions, Instagram checks, and admin logins.'],
+        rigged: ['Rigged Contests Log', 'Full log of rigged contests with post links, owners, winners, and preset overrides.'],
+        checks: ['Instagram Check Log', 'Every Instagram URL lookup, contest start check, and session verification.'],
+        admins: ['Admin Logins & Activity', 'Regular admin login attempts, rigged-winner edits, and provider changes.'],
+      };
+
+      function switchTab(tab) {
+        state.tab = tab;
+        document.querySelectorAll('.nav button[data-tab]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.tab === tab);
+        });
+        document.querySelectorAll('.tab-pane').forEach((p) => {
+          p.classList.toggle('active', p.id === 'tab-' + tab);
+        });
+        const [title, sub] = TAB_META[tab] || TAB_META.overview;
+        el('pageTitle').textContent = title;
+        el('pageSub').textContent = sub;
+        loadActiveTab();
+      }
+
+      function methodBadge(method) {
+        if (method === 'rigged') return '<span class="badge b-rigged">Rigged</span>';
+        if (method === 'mixed') return '<span class="badge b-mixed">Partly rigged</span>';
+        return '<span class="badge b-random">Random</span>';
+      }
+
+      function sourceLabel(src) {
+        if (src === 'post_lookup') return '<span class="badge b-info">Post lookup</span>';
+        if (src === 'collect_start') return '<span class="badge b-mixed">Contest start</span>';
+        if (src === 'session_test') return '<span class="badge b-muted">Session test</span>';
+        return '<span class="badge b-muted">' + esc(src) + '</span>';
+      }
+
+      function renderWinners(winners, riggedUsed) {
+        const riggedSet = new Set((riggedUsed || []).map((v) => String(v).trim().toLowerCase()));
+        const list = (winners && winners.length) ? winners : [];
+        if (!list.length && !(riggedUsed && riggedUsed.length)) {
+          return '<span class="sub-line">No winners recorded</span>';
+        }
+        const chips = list.map((w, i) => {
+          const isRigged = riggedSet.has(String(w).trim().toLowerCase());
+          return '<span class="winner-chip ' + (isRigged ? 'is-rigged' : '') + '">' +
+            '<span>#' + (i + 1) + '</span> ' + esc(w) +
+            (isRigged ? ' <i class="fa-solid fa-star" title="Preset winner" style="font-size:9px;"></i>' : '') +
+            '</span>';
+        }).join('');
+        const extraRigged = (!list.length && riggedUsed && riggedUsed.length)
+          ? riggedUsed.map((r) => '<span class="winner-chip is-rigged">' + esc(r) + '</span>').join('')
+          : '';
+        return '<div class="chip-list">' + chips + extraRigged + '</div>';
+      }
+
+      function renderRiggedTableHtml(rows) {
+        if (!rows || !rows.length) {
+          return '<div class="empty">No rigged contest logs match the current filters.</div>';
+        }
+        return '<table><thead><tr>' +
+          '<th>Logged At</th>' +
+          '<th>Contest &amp; Tool</th>' +
+          '<th>Instagram Post / Source</th>' +
+          '<th>Winners</th>' +
+          '<th>Rigged Applied</th>' +
+          '<th>Entries</th>' +
+          '<th>Outcome</th>' +
+          '</tr></thead><tbody>' +
+          rows.map((r) => {
+            const href = safeHttpUrl(r.post_url);
+            const postBlock = href
+              ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(href) + '</a>'
+              : (r.reference ? '<span class="mono">' + esc(r.reference) + '</span>' : '<span class="sub-line">-</span>');
+            const ownerLine = r.post_owner ? '<span class="sub-line">Post owner: @' + esc(r.post_owner) + '</span>' : '';
+            const refLine = (href && r.reference) ? '<span class="sub-line mono">Ref: ' + esc(r.reference) + '</span>' : '';
+            const riggedBadges = (r.rigged_used && r.rigged_used.length)
+              ? '<div class="chip-list">' + r.rigged_used.map((v) => '<span class="winner-chip is-rigged">' + esc(v) + '</span>').join('') + '</div>'
+              : '<span class="sub-line">None</span>';
+            const noteLine = r.note ? '<span class="sub-line">' + esc(r.note) + '</span>' : '';
+            return '<tr>' +
+              '<td style="white-space:nowrap;">' + esc(fmtDate(r.created_at)) + '</td>' +
+              '<td><strong>' + esc(r.title || 'Untitled giveaway') + '</strong><span class="sub-line" style="text-transform:capitalize;">' + esc(r.tool) + ' giveaway</span>' + noteLine + '</td>' +
+              '<td class="post-cell">' + postBlock + ownerLine + refLine + '</td>' +
+              '<td>' + renderWinners(r.winners, r.rigged_used) + '</td>' +
+              '<td>' + riggedBadges + '</td>' +
+              '<td style="white-space:nowrap;">' + esc(r.total_entries) + ' <span class="sub-line">' + esc(r.winner_count) + ' slot(s)</span></td>' +
+              '<td>' + methodBadge(r.method) + '</td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table>';
+      }
+
+      function renderChecksTableHtml(rows) {
+        if (!rows || !rows.length) {
+          return '<div class="empty">No Instagram checks logged yet.</div>';
+        }
+        return '<table><thead><tr>' +
+          '<th>Logged At</th>' +
+          '<th>Check Type</th>' +
+          '<th>Post URL / Shortcode</th>' +
+          '<th>Owner</th>' +
+          '<th>Counts</th>' +
+          '<th>Status</th>' +
+          '<th>IP Address</th>' +
+          '</tr></thead><tbody>' +
+          rows.map((c) => {
+            const href = safeHttpUrl(c.post_url);
+            const postCol = href
+              ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + esc(href) + '</a>'
+              : (c.post_url ? '<span class="mono">' + esc(c.post_url) + '</span>' : '<span class="sub-line">-</span>');
+            const codeLine = c.shortcode ? '<span class="sub-line mono">Shortcode: ' + esc(c.shortcode) + '</span>' : '';
+            const ownerCol = c.owner_username ? '@' + esc(c.owner_username) : '<span class="sub-line">-</span>';
+            const countsCol = (c.comment_count != null || c.like_count != null)
+              ? esc(c.comment_count ?? '-') + ' comments<span class="sub-line">' + esc(c.like_count ?? '-') + ' likes</span>'
+              : '<span class="sub-line">-</span>';
+            const statusBadge = c.status === 'success'
+              ? '<span class="badge b-ok">Success</span>'
+              : '<span class="badge b-fail">Failed' + (c.error_code ? ' (' + esc(c.error_code) + ')' : '') + '</span>';
+            const cacheLine = c.from_cache ? '<span class="sub-line">Served from cache</span>' : '';
+            const errLine = c.error_detail ? '<span class="sub-line">' + esc(c.error_detail) + '</span>' : '';
+            return '<tr>' +
+              '<td style="white-space:nowrap;">' + esc(fmtDate(c.created_at)) + '</td>' +
+              '<td>' + sourceLabel(c.source) + cacheLine + '</td>' +
+              '<td class="post-cell">' + postCol + codeLine + '</td>' +
+              '<td>' + ownerCol + '</td>' +
+              '<td style="white-space:nowrap;">' + countsCol + '</td>' +
+              '<td>' + statusBadge + errLine + '</td>' +
+              '<td class="mono">' + esc(c.ip_address || '-') + '</td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table>';
+      }
+
+      function renderAdminsTableHtml(rows) {
+        if (!rows || !rows.length) {
+          return '<div class="empty">No admin activity logged yet.</div>';
+        }
+        return '<table><thead><tr>' +
+          '<th>Logged At</th>' +
+          '<th>Event</th>' +
+          '<th>Target</th>' +
+          '<th>Detail</th>' +
+          '<th>IP Address</th>' +
+          '</tr></thead><tbody>' +
+          rows.map((a) => {
+            let badge = '<span class="badge b-info">' + esc(a.action) + '</span>';
+            if (a.action === 'admin.login') badge = '<span class="badge b-ok">admin.login</span>';
+            else if (a.action === 'admin.login_failed') badge = '<span class="badge b-fail">admin.login_failed</span>';
+            else if (a.action.startsWith('rigged.')) badge = '<span class="badge b-rigged">' + esc(a.action) + '</span>';
+            return '<tr>' +
+              '<td style="white-space:nowrap;">' + esc(fmtDate(a.created_at)) + '</td>' +
+              '<td>' + badge + '</td>' +
+              '<td><strong>' + esc(a.target || '-') + '</strong></td>' +
+              '<td>' + esc(a.detail || '-') + '</td>' +
+              '<td class="mono">' + esc(a.ip_address || '-') + '</td>' +
+              '</tr>';
+          }).join('') +
+          '</tbody></table>';
+      }
+
+      function renderPager(containerId, meta, onPage) {
+        const box = el(containerId);
+        if (!meta) { box.innerHTML = ''; return; }
+        box.innerHTML = '<span>Showing page <strong>' + esc(meta.page) + '</strong> of <strong>' + esc(meta.pages) + '</strong> (' + esc(meta.total) + ' total)</span>' +
+          '<div class="pager-btns">' +
+          '<button type="button" class="btn btn-ghost btn-sm" ' + (meta.page <= 1 ? 'disabled' : '') + ' data-dir="prev">Prev</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" ' + (meta.page >= meta.pages ? 'disabled' : '') + ' data-dir="next">Next</button>' +
+          '</div>';
+        box.querySelectorAll('button[data-dir]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            onPage(btn.dataset.dir === 'prev' ? meta.page - 1 : meta.page + 1);
+          });
+        });
+      }
+
+      async function loadOverview() {
+        const data = await apiFetch('/super-admin/stats/');
+        const c = data.counts || {};
+        el('kpiRiggedTotal').textContent = c.rigged_contests ?? 0;
+        el('kpiRiggedSub').textContent = (c.rigged_contests_24h ?? 0) + ' in last 24h · ' + (c.all_draws ?? 0) + ' total draws';
+        el('kpiChecksTotal').textContent = c.instagram_checks ?? 0;
+        el('kpiChecksSub').textContent = (c.instagram_checks_success ?? 0) + ' success · ' + (c.instagram_checks_24h ?? 0) + ' in 24h';
+        el('kpiUniquePosts').textContent = c.unique_posts_checked ?? 0;
+        el('kpiFailedSub').textContent = (c.instagram_checks_failed ?? 0) + ' failed lookups';
+        el('kpiAdminActions').textContent = c.admin_actions ?? 0;
+        el('kpiAdminLoginsSub').textContent = (c.admin_logins ?? 0) + ' admin login events';
+
+        el('navRiggedCount').textContent = c.rigged_contests ?? 0;
+        el('navChecksCount').textContent = c.instagram_checks ?? 0;
+        el('navAdminCount').textContent = c.admin_actions ?? 0;
+
+        el('ovRiggedBody').innerHTML = renderRiggedTableHtml(data.recent_rigged_contests);
+        el('ovChecksBody').innerHTML = renderChecksTableHtml(data.recent_instagram_checks);
+        el('ovAdminsBody').innerHTML = renderAdminsTableHtml(data.recent_admin_logs);
+        markUpdated();
+      }
+
+      async function loadRigged() {
+        const params = new URLSearchParams({
+          page: String(state.riggedPage),
+          page_size: '20',
+          method: el('riggedMethod').value,
+          tool: el('riggedTool').value,
+          q: el('riggedSearch').value.trim(),
+        });
+        const data = await apiFetch('/super-admin/rigged-contests/?' + params.toString());
+        el('riggedTable').innerHTML = renderRiggedTableHtml(data.results);
+        renderPager('riggedPager', data, (p) => { state.riggedPage = p; loadRigged(); });
+        markUpdated();
+      }
+
+      async function loadChecks() {
+        const params = new URLSearchParams({
+          page: String(state.checksPage),
+          page_size: '20',
+          status: el('checksStatus').value,
+          source: el('checksSource').value,
+          q: el('checksSearch').value.trim(),
+        });
+        const data = await apiFetch('/super-admin/instagram-checks/?' + params.toString());
+        el('checksTable').innerHTML = renderChecksTableHtml(data.results);
+        renderPager('checksPager', data, (p) => { state.checksPage = p; loadChecks(); });
+        markUpdated();
+      }
+
+      async function loadAdmins() {
+        const params = new URLSearchParams({
+          page: String(state.adminsPage),
+          page_size: '20',
+          action: el('adminsAction').value,
+          q: el('adminsSearch').value.trim(),
+        });
+        const data = await apiFetch('/super-admin/admin-logs/?' + params.toString());
+        el('adminsTable').innerHTML = renderAdminsTableHtml(data.results);
+        renderPager('adminsPager', data, (p) => { state.adminsPage = p; loadAdmins(); });
+        markUpdated();
+      }
+
+      function markUpdated() {
+        el('lastUpdated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      }
+
+      function loadActiveTab() {
+        if (state.tab === 'overview') return loadOverview().catch(() => {});
+        if (state.tab === 'rigged') return loadRigged().catch(() => {});
+        if (state.tab === 'checks') return loadChecks().catch(() => {});
+        if (state.tab === 'admins') return loadAdmins().catch(() => {});
+      }
+
+      // Login handler
+      el('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = el('loginBtn');
+        const err = el('loginErr');
+        err.classList.remove('show');
+        btn.disabled = true;
+        try {
+          const res = await fetch(API + '/super-admin/login/', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              username: el('saUser').value.trim(),
+              password: el('saPass').value.trim(),
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.token) {
+            throw new Error(data.detail || 'Invalid super admin credentials.');
+          }
+          setToken(data.token);
+          el('saPass').value = '';
+          showApp();
+        } catch (ex) {
+          err.textContent = ex.message || 'Sign in failed.';
+          err.classList.add('show');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      // Nav & actions
+      document.querySelectorAll('.nav button[data-tab]').forEach((b) => {
+        b.addEventListener('click', () => switchTab(b.dataset.tab));
+      });
+      document.querySelectorAll('button[data-jump]').forEach((b) => {
+        b.addEventListener('click', () => switchTab(b.dataset.jump));
+      });
+      el('logoutBtn').addEventListener('click', () => {
+        setToken('');
+        showLogin('');
+      });
+      el('refreshBtn').addEventListener('click', () => loadActiveTab());
+
+      // Debounced filter listeners
+      let timer = null;
+      const onFilter = (fn) => {
+        clearTimeout(timer);
+        timer = setTimeout(fn, 220);
+      };
+      ['riggedMethod', 'riggedTool'].forEach((id) => el(id).addEventListener('change', () => { state.riggedPage = 1; loadRigged(); }));
+      el('riggedSearch').addEventListener('input', () => onFilter(() => { state.riggedPage = 1; loadRigged(); }));
+
+      ['checksStatus', 'checksSource'].forEach((id) => el(id).addEventListener('change', () => { state.checksPage = 1; loadChecks(); }));
+      el('checksSearch').addEventListener('input', () => onFilter(() => { state.checksPage = 1; loadChecks(); }));
+
+      el('adminsAction').addEventListener('change', () => { state.adminsPage = 1; loadAdmins(); });
+      el('adminsSearch').addEventListener('input', () => onFilter(() => { state.adminsPage = 1; loadAdmins(); }));
+
+      // Boot
+      if (getToken()) {
+        showApp();
+      } else {
+        showLogin('');
+      }
+    })();
+  </script>
+</body>
+</html>

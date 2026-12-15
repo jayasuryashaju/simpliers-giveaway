@@ -316,21 +316,17 @@ class AdminDashboardApiTestCase(TestCase):
         self.assertTrue(AdminActionLog.objects.filter(action='admin.login_failed').exists())
 
 
-# ─── Instagram data providers (Social Fetch / HikerAPI) ──────────────────────
+# ─── Instagram Python data provider (Instaloader) ─────────────────────────────
+from datetime import datetime, timezone as dt_timezone
 from unittest import mock
 
 from django.core.cache import cache
 from django.test import override_settings
+from instaloader import exceptions as il_exc
 
-from . import brightdata_api, collection, hiker_api, providers, socialfetch_api
+from . import collection, instaloader_api, providers
 from .models import Giveaway, ProviderSettings
 from .provider_common import DataProviderError, normalize_post_url
-
-
-def _resp(status_code=200, body=None, text=''):
-    response = mock.Mock(status_code=status_code, ok=200 <= status_code < 300, text=text)
-    response.json.return_value = body if body is not None else {}
-    return response
 
 
 class ProviderCommonTestCase(TestCase):
@@ -343,256 +339,144 @@ class ProviderCommonTestCase(TestCase):
             self.assertEqual(ctx.exception.kind, 'invalid_url')
 
 
-# Shaped like the real responses captured from https://api.socialfetch.dev
-SF_POST = {'data': {
-    'lookupStatus': 'found',
-    'post': {'id': '3986103880880606185', 'shortcode': 'DdRfFxBscvp', 'url': 'https://www.instagram.com/reel/DdRfFxBscvp/', 'caption': 'Ente Boat varoole'},
-    'owner': {'platformUserId': '1', 'handle': 'jazzer_fp', 'fullName': 'jazzer clicks', 'verified': False, 'avatarUrl': 'https://cdn.example/a.jpg', 'privateAccount': False},
-    'metrics': {'likes': 29371, 'comments': 164, 'playCount': 220110},
-    'media': {'mediaType': 'video', 'displayUrl': 'https://cdn.example/display.jpg', 'thumbnailUrl': 'https://cdn.example/thumb.jpg'},
-}, 'meta': {'creditsCharged': 1}}
+def _fake_post(**overrides):
+    defaults = {
+        'mediaid': 3986103880880606185,
+        'shortcode': 'DdRfFxBscvp',
+        'is_video': True,
+        'caption': 'Ente Boat varoole',
+        'url': 'https://cdn.example/thumb.jpg',
+        'owner_username': 'jazzer_fp',
+        'date_utc': datetime(2026, 9, 19, 10, 0, 0, tzinfo=dt_timezone.utc),
+        'comments': 164,
+        'likes': 29371,
+        '_node': {
+            'id': '3986103880880606185',
+            'product_type': 'clips',
+            'comments_disabled': False,
+            'user': {
+                'username': 'jazzer_fp',
+                'full_name': 'jazzer clicks',
+                'profile_pic_url': 'https://cdn.example/a.jpg',
+                'is_private': False,
+            },
+        },
+    }
+    defaults.update(overrides)
+    post = mock.Mock(**defaults)
+    post._node = defaults['_node']
+    return post
 
 
-def _sf_comment(cid, handle, text):
-    return {'id': cid, 'text': text, 'createdAt': '2026-09-20T10:00:00.000Z', 'likeCount': 0, 'replyCount': None,
-            'author': {'handle': handle, 'platformUserId': cid, 'verified': False, 'avatarUrl': f'https://cdn.example/{handle}.jpg'}}
+def _fake_comment(cid, username, text):
+    node = {
+        'id': cid,
+        'text': text,
+        'owner': {'username': username, 'profile_pic_url': f'https://cdn.example/{username}.jpg'},
+    }
+    comment = mock.Mock(
+        id=cid,
+        text=text,
+        created_at_utc=datetime(2026, 9, 20, 10, 0, 0),
+        _node=node,
+    )
+    return comment
 
 
-class SocialFetchClientTestCase(TestCase):
-    KEY = 'sfk_test_key'
+class InstaloaderClientTestCase(TestCase):
+    SESSION = '123456789%3Atest_session_token%3A24%3AAYc'
 
-    def test_get_post_normalises_the_response_and_sends_the_key_header(self):
-        with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(200, SF_POST)) as get:
-            post = socialfetch_api.get_post('https://www.instagram.com/p/DdRfFxBscvp/?igsh=x', self.KEY)
-        self.assertEqual(get.call_args.kwargs['headers'], {'x-api-key': self.KEY})
-        self.assertEqual(get.call_args.kwargs['params'], {'url': 'https://www.instagram.com/p/DdRfFxBscvp/'})
-        self.assertEqual((post['owner_username'], post['comment_count'], post['like_count']), ('jazzer_fp', 164, 29371))
-        self.assertEqual((post['thumbnail_url'], post['comments_ref']), ('https://cdn.example/thumb.jpg', 'https://www.instagram.com/p/DdRfFxBscvp/'))
+    def test_get_post_normalises_metadata_and_sets_session_cookie(self):
+        post_obj = _fake_post()
+        with mock.patch('giveaways.instaloader_api.instaloader.Post.from_shortcode', return_value=post_obj) as from_sc:
+            post = instaloader_api.get_post('https://www.instagram.com/reel/DdRfFxBscvp/?igsh=x', f'sessionid={self.SESSION}')
+        ctx = from_sc.call_args.args[0]
+        self.assertEqual(from_sc.call_args.args[1], 'DdRfFxBscvp')
+        self.assertEqual(len([c for c in ctx._session.cookies if c.name == 'sessionid']), 1)
+        self.assertEqual(ctx._session.cookies.get_dict().get('sessionid'), self.SESSION)
+        self.assertEqual(ctx._session.cookies.get_dict().get('ds_user_id'), '123456789')
+        self.assertTrue(ctx.is_logged_in)
+        self.assertEqual((post['owner_username'], post['owner_name'], post['comment_count'], post['like_count']), ('jazzer_fp', 'jazzer clicks', 164, 29371))
+        self.assertEqual((post['thumbnail_url'], post['comments_ref'], post['kind']), ('https://cdn.example/thumb.jpg', 'DdRfFxBscvp', 'clips'))
 
-    def test_missing_private_and_restricted_posts(self):
-        for body, kind in [({'data': {'lookupStatus': 'not_found'}}, 'not_found'), ({'data': {'lookupStatus': 'restricted'}}, 'not_found')]:
-            with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(200, body)):
-                with self.assertRaises(DataProviderError) as ctx:
-                    socialfetch_api.get_post('https://www.instagram.com/p/x/', self.KEY)
-            self.assertEqual(ctx.exception.kind, kind)
-        private = {'data': {**SF_POST['data'], 'owner': {**SF_POST['data']['owner'], 'privateAccount': True}}}
-        with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(200, private)):
+    def test_private_and_error_mapping(self):
+        private_post = _fake_post(_node={'user': {'username': 'priv', 'is_private': True}})
+        with mock.patch('giveaways.instaloader_api.instaloader.Post.from_shortcode', return_value=private_post):
             with self.assertRaises(DataProviderError) as ctx:
-                socialfetch_api.get_post('https://www.instagram.com/p/x/', self.KEY)
+                instaloader_api.get_post('https://www.instagram.com/p/ABC123xyz/', self.SESSION)
         self.assertEqual(ctx.exception.kind, 'private')
 
-    def test_http_errors_map_to_kinds(self):
-        cases = {401: 'auth', 402: 'balance', 400: 'invalid_url', 404: 'not_found', 500: 'upstream', 502: 'upstream'}
-        for code, kind in cases.items():
-            body = {'error': {'code': 'x', 'message': 'details here', 'checkoutUrl': 'https://pay'}}
-            with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(code, body)):
+        cases = [
+            (il_exc.QueryReturnedNotFoundException('missing'), 'not_found'),
+            (il_exc.PrivateProfileNotFollowedException('private'), 'private'),
+            (il_exc.LoginRequiredException('login required'), 'auth'),
+            (il_exc.TooManyRequestsException('rate limited'), 'rate_limit'),
+            (il_exc.ConnectionException('network down'), 'upstream'),
+        ]
+        for exc, kind in cases:
+            with mock.patch('giveaways.instaloader_api.instaloader.Post.from_shortcode', side_effect=exc):
                 with self.assertRaises(DataProviderError) as ctx:
-                    socialfetch_api.get_post('https://www.instagram.com/p/x/', self.KEY)
-            self.assertEqual(ctx.exception.kind, kind, code)
+                    instaloader_api.get_post('https://www.instagram.com/p/ABC123xyz/', self.SESSION)
+            self.assertEqual(ctx.exception.kind, kind)
 
-    def test_503_and_429_are_retried(self):
-        responses = [_resp(503), _resp(429), _resp(200, SF_POST)]
-        with mock.patch('giveaways.socialfetch_api.requests.get', side_effect=responses), mock.patch('giveaways.socialfetch_api.time.sleep'):
-            self.assertEqual(socialfetch_api.get_post('https://www.instagram.com/p/x/', self.KEY)['code'], 'DdRfFxBscvp')
-
-    def test_missing_key_is_reported(self):
+    def test_check_access_key_validates_session(self):
         with self.assertRaises(DataProviderError) as ctx:
-            socialfetch_api.check_access_key('')
+            instaloader_api.check_access_key('')
         self.assertEqual(ctx.exception.kind, 'not_configured')
 
-    def test_balance_check(self):
-        body = {'data': {'balance': 100, 'payg': 100}, 'meta': {'creditsCharged': 0}}
-        with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(200, body)):
-            self.assertEqual(socialfetch_api.check_access_key(self.KEY), {'remaining': 100, 'unit': 'credits', 'detail': ''})
+        with self.assertRaises(DataProviderError) as ctx:
+            instaloader_api.check_access_key('not-a-valid-cookie')
+        self.assertEqual(ctx.exception.kind, 'auth')
 
-    def test_comments_are_paged_by_cursor_deduplicated_and_capped(self):
-        pages = [
-            _resp(200, {'data': {'lookupStatus': 'found', 'comments': [_sf_comment('1', 'a', 'hi'), _sf_comment('2', 'b', 'yo')], 'page': {'nextCursor': 'C2', 'hasMore': True}}}),
-            _resp(200, {'data': {'lookupStatus': 'found', 'comments': [_sf_comment('2', 'b', 'yo'), _sf_comment('3', 'c', 'hey @x')], 'page': {'nextCursor': 'C3', 'hasMore': True}}}),
-            _resp(200, {'data': {'lookupStatus': 'found', 'comments': [_sf_comment('4', 'd', 'late')], 'page': {'nextCursor': None, 'hasMore': False}}}),
-        ]
-        with mock.patch('giveaways.socialfetch_api.requests.get', side_effect=pages) as get:
-            comments = [c for page in socialfetch_api.iter_comment_pages('https://www.instagram.com/p/x/', 3, self.KEY) for c in page]
-        self.assertEqual([c['username'] for c in comments], ['a', 'b', 'c'])  # duplicate skipped, capped at 3
-        self.assertEqual(comments[0]['avatar_url'], 'https://cdn.example/a.jpg')
-        self.assertEqual(get.call_args_list[1].kwargs['params']['cursor'], 'C2')
-        self.assertEqual(get.call_count, 2)  # stopped as soon as the cap was reached
+        with mock.patch('giveaways.instaloader_api.instaloader.Instaloader.test_login', return_value='brand_page'):
+            result = instaloader_api.check_access_key(self.SESSION)
+        self.assertEqual(result, {'remaining': None, 'unit': 'session', 'detail': 'Logged in as @brand_page'})
 
-    def test_comments_stop_when_there_is_no_more(self):
-        page = _resp(200, {'data': {'lookupStatus': 'found', 'comments': [_sf_comment('1', 'a', 'x')], 'page': {'nextCursor': 'ignored', 'hasMore': False}}})
-        with mock.patch('giveaways.socialfetch_api.requests.get', return_value=page) as get:
-            list(socialfetch_api.iter_comment_pages('https://www.instagram.com/p/x/', 100, self.KEY))
-        self.assertEqual(get.call_count, 1)
-
-
-HIKER_POST = {'items': [{
-    'pk': '3162273595027945978', 'code': 'ABC123xyz', 'media_type': 1, 'comment_count': 3, 'like_count': 40,
-    'caption': {'text': 'Win a prize! Tag two friends'}, 'user': {'username': 'brand_page', 'profile_pic_url': 'https://cdn.example/brand.jpg'},
-    'image_versions2': {'candidates': [{'url': 'https://cdn.example/photo.jpg'}]},
-}]}
-
-
-class HikerClientTestCase(TestCase):
-    KEY = 'hk-test-key'
-
-    def test_get_post_normalises_the_response_and_sends_the_key_header(self):
-        with mock.patch('giveaways.hiker_api.requests.get', return_value=_resp(200, HIKER_POST)) as get:
-            post = hiker_api.get_post('https://www.instagram.com/p/ABC123xyz/', self.KEY)
-        self.assertEqual(get.call_args.kwargs['headers'], {'x-access-key': self.KEY})
-        self.assertEqual((post['comments_ref'], post['owner_username'], post['comment_count']), ('3162273595027945978', 'brand_page', 3))
-
-    def test_http_errors_map_to_kinds(self):
-        for code, kind in {401: 'auth', 403: 'auth', 402: 'balance', 404: 'not_found', 500: 'upstream'}.items():
-            with mock.patch('giveaways.hiker_api.requests.get', return_value=_resp(code, {'detail': 'x'})):
-                with self.assertRaises(DataProviderError) as ctx:
-                    hiker_api.get_post('https://www.instagram.com/p/ABC123xyz/', self.KEY)
-            self.assertEqual(ctx.exception.kind, kind, code)
-
-    def test_balance_and_comment_paging(self):
-        with mock.patch('giveaways.hiker_api.requests.get', return_value=_resp(200, {'requests': 12, 'amount': 3.5, 'currency': 'USD'})):
-            self.assertEqual(hiker_api.check_access_key(self.KEY), {'remaining': 12, 'unit': 'requests', 'detail': '3.50 USD'})
-        user = {'username': 'a', 'profile_pic_url': ''}
-        pages = [_resp(200, {'response': {'comments': [{'pk': '1', 'text': 'hi', 'user': user}]}, 'next_page_id': 'P2'}),
-                 _resp(200, {'response': {'comments': [{'pk': '2', 'text': 'yo', 'user': {'username': 'b'}}]}, 'next_page_id': None})]
-        with mock.patch('giveaways.hiker_api.requests.get', side_effect=pages) as get:
-            comments = [c for page in hiker_api.iter_comment_pages('999', 10, self.KEY) for c in page]
-        self.assertEqual([c['username'] for c in comments], ['a', 'b'])
-        self.assertEqual(get.call_args_list[1].kwargs['params']['page_id'], 'P2')
-
-
-BD_POST = {
-    'url': 'https://www.instagram.com/reel/ABC123xyz/', 'user_posted': 'brand_page', 'description': 'Win a phone!', 'num_comments': 3,
-    'likes': 40, 'content_type': 'Reel', 'shortcode': 'ABC123xyz', 'post_id': '999', 'date_posted': '2026-09-19T10:00:00.000Z',
-    'thumbnail': 'https://cdn.example/t.jpg', 'profile_image_link': 'https://cdn.example/a.jpg',
-}
-
-
-def _bd_comment(cid, user, text):
-    return {'comment_id': cid, 'comment_user': user, 'comment': text, 'comment_date': '2026-09-20T10:00:00.000Z', 'likes_number': 0}
-
-
-class BrightDataClientTestCase(TestCase):
-    """Bright Data scrapers: sync post lookup, async comment jobs, error mapping (network mocked)."""
-
-    KEY = '416777b9-test-key'
-    URL = 'https://www.instagram.com/p/ABC123xyz/'
-
-    def _patch(self, responses):
-        return mock.patch('giveaways.brightdata_api.requests.request', side_effect=responses)
-
-    def test_key_check_uses_a_free_call_and_reports_no_balance(self):
-        with self._patch([_resp(200, [])]) as call:
-            result = brightdata_api.check_access_key(self.KEY)
-        self.assertEqual(call.call_args.args[:2], ('GET', 'https://api.brightdata.com/zone/get_active_zones'))
-        self.assertEqual(call.call_args.kwargs['headers']['Authorization'], f'Bearer {self.KEY}')
-        self.assertEqual((result['remaining'], result['unit']), (None, 'records'))
-
-    def test_http_errors_map_to_kinds(self):
-        cases = [(401, 'Invalid credentials', 'auth'), (403, 'no permission', 'auth'), (402, '', 'balance'),
-                 (400, 'Customer is not active', 'balance'), (404, '', 'not_found'), (500, 'boom', 'upstream'), (400, 'bad input', 'upstream')]
-        for code, text, kind in cases:
-            with self._patch([_resp(code, None, text=text)]):
-                with self.assertRaises(DataProviderError) as ctx:
-                    brightdata_api.get_post(self.URL, self.KEY)
-            self.assertEqual(ctx.exception.kind, kind, (code, text))
-
-    def test_inactive_account_message_is_clear(self):
-        with self._patch([_resp(400, None, text='Customer is not active')]):
+        with mock.patch('giveaways.instaloader_api.instaloader.Instaloader.test_login', return_value=None):
             with self.assertRaises(DataProviderError) as ctx:
-                brightdata_api.get_post(self.URL, self.KEY)
-        self.assertIn('not active', str(ctx.exception))
+                instaloader_api.check_access_key(self.SESSION)
+        self.assertEqual(ctx.exception.kind, 'auth')
 
-    def test_rate_limit_is_retried(self):
-        with self._patch([_resp(429), _resp(200, [BD_POST])]), mock.patch('giveaways.brightdata_api.time.sleep'):
-            self.assertEqual(brightdata_api.get_post(self.URL, self.KEY)['code'], 'ABC123xyz')
+    def test_comments_are_batched_deduplicated_and_capped(self):
+        raw = [
+            _fake_comment(1, 'a', 'hi'),
+            _fake_comment(2, 'b', 'yo'),
+            _fake_comment(2, 'b', 'dup'),
+            _fake_comment(3, 'c', 'hey @x'),
+            _fake_comment(4, 'd', 'late'),
+        ]
+        post_obj = _fake_post()
+        post_obj.get_comments.return_value = iter(raw)
+        with mock.patch('giveaways.instaloader_api.instaloader.Post.from_shortcode', return_value=post_obj), \
+                mock.patch.object(instaloader_api, 'PAGE_SIZE', 2):
+            pages = list(instaloader_api.iter_comment_pages('DdRfFxBscvp', 3, self.SESSION))
+        self.assertEqual([[c['username'] for c in p] for p in pages], [['a', 'b'], ['c']])
+        self.assertEqual(pages[0][0]['avatar_url'], 'https://cdn.example/a.jpg')
 
-    def test_get_post_is_normalised(self):
-        with self._patch([_resp(200, [BD_POST])]) as call:
-            post = brightdata_api.get_post(self.URL + '?igsh=x', self.KEY)
-        self.assertEqual(call.call_args.kwargs['params'], {'dataset_id': 'gd_lk5ns7kz21pck8jpis', 'format': 'json'})
-        self.assertEqual(call.call_args.kwargs['json'], [{'url': self.URL}])
-        self.assertEqual((post['owner_username'], post['comment_count'], post['like_count'], post['kind']), ('brand_page', 3, 40, 'clips'))
-        self.assertEqual((post['thumbnail_url'], post['comments_ref'], post['media_id']), ('https://cdn.example/t.jpg', self.URL, '999'))
-
-    def test_error_records_and_private_accounts(self):
-        for record, kind in [({'error': 'crawl failed', 'error_code': 'crawl_failed'}, 'not_found'), ({**BD_POST, 'is_private': True}, 'private')]:
-            with self._patch([_resp(200, [record])]):
-                with self.assertRaises(DataProviderError) as ctx:
-                    brightdata_api.get_post(self.URL, self.KEY)
-            self.assertEqual(ctx.exception.kind, kind)
-        with self._patch([_resp(200, [])]):
-            with self.assertRaises(DataProviderError):
-                brightdata_api.get_post(self.URL, self.KEY)
-
-    def test_slow_post_scrape_finishes_through_a_snapshot(self):
-        responses = [_resp(202, {'snapshot_id': 'sd_1'}), _resp(200, {'status': 'running'}), _resp(200, {'status': 'ready'}), _resp(200, [BD_POST])]
-        with self._patch(responses) as call, mock.patch('giveaways.brightdata_api.time.sleep'):
-            post = brightdata_api.get_post(self.URL, self.KEY)
-        self.assertEqual(post['owner_username'], 'brand_page')
-        self.assertIn('/datasets/v3/progress/sd_1', call.call_args_list[1].args[1])
-        self.assertIn('/datasets/v3/snapshot/sd_1', call.call_args_list[3].args[1])
-
-    def test_comments_job_waits_with_heartbeats_then_yields_slices(self):
-        records = [_bd_comment('1', 'a', 'hi'), _bd_comment('2', 'b', 'yo @x'), _bd_comment('2', 'b', 'dup'), {'error': 'x'},
-                   {'comment_id': '9', 'comment': 'no user'}, _bd_comment('3', 'c', 'hey'), _bd_comment('4', 'd', 'late')]
-        responses = [_resp(200, {'snapshot_id': 'sd_9'}), _resp(200, {'status': 'starting'}), _resp(200, {'status': 'running'}),
-                     _resp(200, {'status': 'ready'}), _resp(200, records)]
-        with self._patch(responses) as call, mock.patch('giveaways.brightdata_api.time.sleep'), mock.patch.object(brightdata_api, 'PAGE_SIZE', 2):
-            pages = list(brightdata_api.iter_comment_pages(self.URL, 3, self.KEY))
-        self.assertEqual(pages[:2], [[], []])  # one heartbeat per poll while the job runs
-        self.assertEqual([[c['username'] for c in page] for page in pages[2:]], [['a', 'b'], ['c']])  # duplicate/error/no-user skipped, capped at 3
-        trigger = call.call_args_list[0]
-        self.assertEqual(trigger.kwargs['params'], {'dataset_id': 'gd_ltppn085pokosxh13', 'format': 'json', 'include_errors': 'true'})
-        self.assertEqual(trigger.kwargs['json'], {'input': [{'url': self.URL}], 'limit_per_input': 3})
-
-    def test_failed_jobs_and_a_missing_snapshot_id_raise(self):
-        for responses in ([_resp(200, {'snapshot_id': 's'}), _resp(200, {'status': 'failed'})], [_resp(200, {})]):
-            with self._patch(responses), mock.patch('giveaways.brightdata_api.time.sleep'):
-                with self.assertRaises(DataProviderError):
-                    list(brightdata_api.iter_comment_pages(self.URL, 10, self.KEY))
-
-    def test_collection_keeps_the_giveaway_alive_while_bright_data_works(self):
-        ProviderSettings.objects.create(pk=1, provider='brightdata', brightdata_key=self.KEY, max_comments=50)
-        giveaway = Giveaway.objects.create(title='t', platform='instagram', collection_status='collecting', expected_entries=2)
-        responses = [_resp(200, {'snapshot_id': 's'}), _resp(200, {'status': 'running'}), _resp(200, {'status': 'ready'}),
-                     _resp(200, [_bd_comment('1', 'ann', 'hi'), _bd_comment('2', 'ben', 'yo')])]
-        with self._patch(responses), mock.patch('giveaways.brightdata_api.time.sleep'):
-            collection.run_collection(giveaway.id, self.URL, 50)
-        giveaway.refresh_from_db()
-        self.assertEqual((giveaway.collection_status, giveaway.total_entries_count), ('ready', 2))
-        self.assertEqual(sorted(giveaway.entries.values_list('username', flat=True)), ['ann', 'ben'])
+    def test_iter_comment_pages_requires_session(self):
+        with self.assertRaises(DataProviderError) as ctx:
+            list(instaloader_api.iter_comment_pages('DdRfFxBscvp', 10, ''))
+        self.assertEqual(ctx.exception.kind, 'not_configured')
 
 
 class ProviderSelectionTestCase(TestCase):
-    """Which provider and key is used: dashboard values win over environment variables."""
+    """Python Instaloader provider and session ID resolution: dashboard wins over environment."""
 
-    def test_defaults_to_social_fetch_with_no_key(self):
-        self.assertEqual((providers.active_name(), providers.is_configured()), ('socialfetch', False))
+    def test_defaults_to_instaloader_with_no_session(self):
+        self.assertEqual((providers.active_name(), providers.is_configured()), ('instaloader', False))
 
-    @override_settings(BRIGHTDATA_API_KEY='env-bd-key-4321')
-    def test_bright_data_is_selectable_and_reads_its_environment_key(self):
-        ProviderSettings.objects.create(pk=1, provider='brightdata')
-        self.assertEqual((providers.active_name(), providers.is_configured()), ('brightdata', True))
-        self.assertEqual(providers.key_info('brightdata'), {'key': 'env-bd-key-4321', 'source': 'environment'})
-        overview = {p['id']: p for p in providers.providers_overview()}
-        self.assertEqual((overview['brightdata']['comments_per_unit'], overview['brightdata']['unit']), (1, 'record'))
-
-    @override_settings(SOCIALFETCH_API_KEY='env-sf-key-1234', HIKERAPI_ACCESS_KEY='env-hk-key-5678')
+    @override_settings(INSTAGRAM_SESSION_ID='999%3Aenv-session-4321')
     def test_environment_fallback_then_dashboard_override(self):
-        self.assertEqual(providers.key_info('socialfetch'), {'key': 'env-sf-key-1234', 'source': 'environment'})
-        ProviderSettings.objects.create(pk=1, provider='hikerapi', socialfetch_key='db-sf-key-9999', hikerapi_key='')
-        self.assertEqual(providers.active_name(), 'hikerapi')
-        self.assertEqual(providers.key_info('socialfetch'), {'key': 'db-sf-key-9999', 'source': 'database'})
-        self.assertEqual(providers.key_info('hikerapi'), {'key': 'env-hk-key-5678', 'source': 'environment'})
+        self.assertEqual(providers.key_info('instaloader'), {'key': '999%3Aenv-session-4321', 'source': 'environment'})
+        self.assertTrue(providers.is_configured())
+        ProviderSettings.objects.create(pk=1, provider='instaloader', instagram_session_id='111%3Adb-session-9999')
+        self.assertEqual(providers.key_info('instaloader'), {'key': '111%3Adb-session-9999', 'source': 'database'})
 
-    def test_calls_go_to_the_active_provider_with_its_own_key(self):
-        ProviderSettings.objects.create(pk=1, provider='socialfetch', socialfetch_key='sf-key', hikerapi_key='hk-key')
-        with mock.patch('giveaways.socialfetch_api.get_post', return_value={'ok': 'sf'}) as sf, mock.patch('giveaways.hiker_api.get_post', return_value={'ok': 'hk'}) as hk:
-            self.assertEqual(providers.get_post('https://www.instagram.com/p/x/'), {'ok': 'sf'})
-            ProviderSettings.objects.filter(pk=1).update(provider='hikerapi')
-            self.assertEqual(providers.get_post('https://www.instagram.com/p/x/'), {'ok': 'hk'})
-        sf.assert_called_once_with('https://www.instagram.com/p/x/', 'sf-key')
-        hk.assert_called_once_with('https://www.instagram.com/p/x/', 'hk-key')
+    def test_calls_go_to_instaloader_with_saved_session(self):
+        ProviderSettings.objects.create(pk=1, provider='instaloader', instagram_session_id='111%3Asess-key')
+        with mock.patch('giveaways.instaloader_api.get_post', return_value={'ok': 'py'}) as get_post:
+            self.assertEqual(providers.get_post('https://www.instagram.com/p/x/'), {'ok': 'py'})
+        get_post.assert_called_once_with('https://www.instagram.com/p/x/', '111%3Asess-key')
 
 
 class InstagramCollectionFlowTestCase(TestCase):
@@ -602,7 +486,7 @@ class InstagramCollectionFlowTestCase(TestCase):
 
     def setUp(self):
         cache.clear()
-        ProviderSettings.objects.create(pk=1, provider='socialfetch', socialfetch_key='sf-key-abcd1234', max_comments=50)
+        ProviderSettings.objects.create(pk=1, provider='instaloader', instagram_session_id='123456%3Asess-abcd1234', max_comments=50)
         self.client = APIClient()
         info = mock.patch('giveaways.providers.get_post', return_value={
             'media_id': '999', 'comments_ref': self.URL, 'code': 'ABC123xyz', 'url': self.URL, 'media_type': 'image', 'caption': 'Win!',
@@ -736,45 +620,42 @@ class ProviderAdminSettingsTestCase(TestCase):
 
     def test_default_state(self):
         data = self.client.get(self.URL, **self.auth).data
-        self.assertEqual((data['active'], data['configured'], data['max_comments']), ('socialfetch', False, 1000))
-        self.assertEqual([p['id'] for p in data['providers']], ['socialfetch', 'hikerapi', 'brightdata'])
+        self.assertEqual((data['active'], data['configured'], data['max_comments']), ('instaloader', False, 1000))
+        self.assertEqual([p['id'] for p in data['providers']], ['instaloader'])
 
     def test_keys_are_never_returned_and_blank_keeps_them(self):
-        saved = self.client.put(self.URL, {'provider': 'socialfetch', 'keys': {'socialfetch': 'sfk_super_secret_9876'}, 'max_comments': 500}, format='json', **self.auth)
+        saved = self.client.put(self.URL, {'provider': 'instaloader', 'keys': {'instaloader': '123456%3Asuper_secret_9876'}, 'max_comments': 500}, format='json', **self.auth)
         self.assertEqual(saved.status_code, 200)
-        self.assertNotIn('sfk_super_secret_9876', saved.content.decode())
-        sf = next(p for p in saved.data['providers'] if p['id'] == 'socialfetch')
-        self.assertEqual((sf['configured'], sf['key_source'], sf['key_hint'].endswith('9876')), (True, 'database', True))
+        self.assertNotIn('123456%3Asuper_secret_9876', saved.content.decode())
+        py = next(p for p in saved.data['providers'] if p['id'] == 'instaloader')
+        self.assertEqual((py['configured'], py['key_source'], py['key_hint'].endswith('9876')), (True, 'database', True))
         self.assertEqual((saved.data['configured'], saved.data['max_comments']), (True, 500))
-        self.client.put(self.URL, {'keys': {'socialfetch': ''}, 'max_comments': 800}, format='json', **self.auth)
+        self.client.put(self.URL, {'keys': {'instaloader': ''}, 'max_comments': 800}, format='json', **self.auth)
         row = ProviderSettings.objects.get(pk=1)
-        self.assertEqual((row.socialfetch_key, row.max_comments), ('sfk_super_secret_9876', 800))
-        self.assertNotIn('sfk_super_secret_9876', str(AdminActionLog.objects.values_list('detail', flat=True)))
+        self.assertEqual((row.instagram_session_id, row.max_comments), ('123456%3Asuper_secret_9876', 800))
+        self.assertNotIn('123456%3Asuper_secret_9876', str(AdminActionLog.objects.values_list('detail', flat=True)))
 
-    def test_switching_provider_and_validation(self):
-        self.client.put(self.URL, {'provider': 'hikerapi', 'keys': {'hikerapi': 'hk-key-1234567'}}, format='json', **self.auth)
-        self.assertEqual(providers.active_name(), 'hikerapi')
+    def test_validation_rejects_bad_payloads(self):
         for bad in [{'provider': 'nope'}, {'keys': {'nope': 'x'}}, {'keys': 'x'}, {'max_comments': 'abc'}, {'max_comments': 0}, {'max_comments': 10 ** 6}]:
             self.assertEqual(self.client.put(self.URL, bad, format='json', **self.auth).status_code, 400, bad)
 
     def test_delete_clears_everything_saved(self):
-        self.client.put(self.URL, {'keys': {'socialfetch': 'sfk_to_clear_1234'}}, format='json', **self.auth)
+        self.client.put(self.URL, {'keys': {'instaloader': '123456%3Ato_clear_1234'}}, format='json', **self.auth)
         cleared = self.client.delete(self.URL, **self.auth).data
-        self.assertEqual((cleared['configured'], cleared['active']), (False, 'socialfetch'))
+        self.assertEqual((cleared['configured'], cleared['active']), (False, 'instaloader'))
 
-    def test_test_endpoint_reports_balance_or_the_error(self):
-        with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(200, {'data': {'balance': 100}})) as get:
-            ok = self.client.post(self.URL + 'test/', {'provider': 'socialfetch', 'access_key': 'typed-key-12345'}, format='json', **self.auth)
-        self.assertEqual((ok.status_code, ok.data['ok'], ok.data['remaining'], ok.data['unit']), (200, True, 100, 'credits'))
-        self.assertEqual(get.call_args.kwargs['headers'], {'x-api-key': 'typed-key-12345'})
-        with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(401, {'error': {'message': 'bad key'}})):
-            bad = self.client.post(self.URL + 'test/', {'provider': 'socialfetch', 'access_key': 'wrong-key'}, format='json', **self.auth)
+    def test_test_endpoint_reports_session_or_the_error(self):
+        with mock.patch('giveaways.instaloader_api.instaloader.Instaloader.test_login', return_value='brand_page'):
+            ok = self.client.post(self.URL + 'test/', {'provider': 'instaloader', 'access_key': '123456%3Atyped-sess-12345'}, format='json', **self.auth)
+        self.assertEqual((ok.status_code, ok.data['ok'], ok.data['unit'], ok.data['detail']), (200, True, 'session', 'Logged in as @brand_page'))
+        with mock.patch('giveaways.instaloader_api.instaloader.Instaloader.test_login', return_value=None):
+            bad = self.client.post(self.URL + 'test/', {'provider': 'instaloader', 'access_key': '123456%3Aexpired-sess'}, format='json', **self.auth)
         self.assertEqual((bad.status_code, bad.data['ok'], bad.data['kind']), (400, False, 'auth'))
-        self.assertEqual(self.client.post(self.URL + 'test/', {'provider': 'socialfetch'}, format='json', **self.auth).status_code, 400)  # no key anywhere
+        self.assertEqual(self.client.post(self.URL + 'test/', {'provider': 'instaloader'}, format='json', **self.auth).status_code, 400)  # no session anywhere
 
     def test_silent_check_is_not_audited(self):
-        ProviderSettings.objects.create(pk=1, provider='socialfetch', socialfetch_key='sfk_saved_key_12')
-        with mock.patch('giveaways.socialfetch_api.requests.get', return_value=_resp(200, {'data': {'balance': 5}})):
+        ProviderSettings.objects.create(pk=1, provider='instaloader', instagram_session_id='123456%3Asaved_sess_12')
+        with mock.patch('giveaways.instaloader_api.instaloader.Instaloader.test_login', return_value='brand_page'):
             self.client.post(self.URL + 'test/', {'silent': True}, format='json', **self.auth)
             self.client.post(self.URL + 'test/', {}, format='json', **self.auth)
         self.assertEqual(AdminActionLog.objects.filter(action='provider.test').count(), 1)
@@ -800,7 +681,7 @@ class OgApiTestCase(TestCase):
 
     def setUp(self):
         cache.clear()
-        ProviderSettings.objects.create(pk=1, provider='socialfetch', socialfetch_key='sf-key-abcd1234', max_comments=50)
+        ProviderSettings.objects.create(pk=1, provider='instaloader', instagram_session_id='123456%3Asess-abcd1234', max_comments=50)
         self.client = APIClient()
         patcher = mock.patch('giveaways.providers.get_post', return_value=_og_post())
         self.get_post = patcher.start()
@@ -975,3 +856,281 @@ class OgApiTestCase(TestCase):
         self.assertEqual(self.client.post(OG + 'track/log-event-web', {'event': 'x'}, format='json').json(), {'data': {}})
         self.assertEqual(self.client.get(OG + 'account/subscription').json(), {'data': {'subscription': None}})
         self.assertIn('subscription_plans', self.client.get(OG + 'prices/subscription/list-plans').json()['data'])
+
+
+class InstagramPresetWinnerCommentAndAvatarTestCase(TestCase):
+    """Instagram rigged winners store an exact comment + background profile avatar and inject when missing from fetched comments."""
+
+    URL = 'https://www.instagram.com/p/ABC123xyz/'
+
+    def setUp(self):
+        cache.clear()
+        ProviderSettings.objects.create(pk=1, provider='instaloader', instagram_session_id='123%3Asess_1234', max_comments=100)
+        self.client = APIClient()
+        self.auth = {'HTTP_AUTHORIZATION': f'Bearer {ADMIN_AUTH_TOKEN}'}
+
+    def test_get_user_profile_normalises_and_maps_errors(self):
+        prof = mock.Mock(username='alice_ig', full_name='Alice Wonder', profile_pic_url='https://scontent.cdninstagram.com/pic.jpg')
+        with mock.patch('giveaways.instaloader_api.instaloader.Profile.from_username', return_value=prof) as from_user:
+            res = instaloader_api.get_user_profile('@alice_ig', '123%3Asess_1234')
+        self.assertEqual(from_user.call_args.args[1], 'alice_ig')
+        self.assertEqual(res, {
+            'username': 'alice_ig',
+            'full_name': 'Alice Wonder',
+            'avatar_url': 'https://scontent.cdninstagram.com/pic.jpg',
+        })
+        with mock.patch('giveaways.instaloader_api.instaloader.Profile.from_username', side_effect=il_exc.ProfileNotExistsException('no user')):
+            with self.assertRaises(DataProviderError) as ctx:
+                instaloader_api.get_user_profile('missing_user')
+        self.assertEqual(ctx.exception.kind, 'not_found')
+
+    def test_admin_stores_comment_and_background_profile_fetch_populates_avatar(self):
+        from .admin_views import fetch_rigged_winner_profile
+        created = self.client.post('/api/admin/rigged-winners/', {
+            'match_value': '@alice_ig',
+            'comment_text': 'Pick me! @friend1 @friend2',
+            'scope': 'instagram',
+        }, format='json', **self.auth)
+        self.assertEqual(created.status_code, 201)
+        winner_id = created.data['winner']['id']
+        self.assertEqual(created.data['winner']['comment_text'], 'Pick me! @friend1 @friend2')
+
+        with mock.patch('giveaways.providers.get_user_profile', return_value={
+            'username': 'alice_ig',
+            'full_name': 'Alice Wonder',
+            'avatar_url': 'https://scontent-bom2-1.cdninstagram.com/v/avatar.jpg',
+        }):
+            self.assertTrue(fetch_rigged_winner_profile(winner_id))
+
+        listed = self.client.get('/api/admin/rigged-winners/', **self.auth).data['winners'][0]
+        self.assertEqual(listed['display_name'], 'Alice Wonder')
+        self.assertEqual(listed['comment_text'], 'Pick me! @friend1 @friend2')
+        self.assertTrue(listed['avatar_url'].startswith('/backend-api/instagram/avatar/?u='))
+
+    def test_missing_winner_comment_is_injected_and_shown_in_draw_and_og_results(self):
+        RiggedWinner.objects.create(
+            match_value='@missing_vip',
+            comment_text='Exact preset comment!',
+            avatar_url='https://scontent.cdninstagram.com/vip.jpg',
+            scope='instagram',
+            priority=0,
+        )
+        giveaway = Giveaway.objects.create(
+            title='100 Comment Cap Test',
+            platform='instagram',
+            slug='VIP123',
+            post_info={'code': 'ABC123xyz', 'owner_username': 'brand_page'},
+            winner_count=1,
+            substitute_count=1,
+            min_mentions=2,  # preset winner has 0 mentions in comment_text; must still win!
+            collection_status='collecting',
+            expected_entries=2,
+        )
+        fetched_comments = [
+            {'pk': '1', 'username': 'user_a', 'avatar_url': '', 'text': 'hi @x @y'},
+            {'pk': '2', 'username': 'user_b', 'avatar_url': '', 'text': 'yo @x @y'},
+        ]
+        with mock.patch('giveaways.providers.iter_comment_pages', return_value=iter([fetched_comments])), \
+                mock.patch('giveaways.providers.get_user_profile', return_value={'username': 'missing_vip', 'full_name': 'VIP', 'avatar_url': 'https://scontent.cdninstagram.com/vip_fresh.jpg'}):
+            collection.run_collection(giveaway.id, self.URL, 100)
+
+        giveaway.refresh_from_db()
+        self.assertEqual(giveaway.collection_status, 'ready')
+
+        # OG API exposes injected winner in entries and rigged-picks with proxied avatar & exact comment.
+        og_entries = self.client.get(OG + 'giveaway/VIP123/result/entries').json()['data']['entries']
+        vip_entry = next(e for e in og_entries if e['owner']['username'] == 'missing_vip')
+        self.assertEqual(vip_entry['text'], 'Exact preset comment!')
+        self.assertTrue(vip_entry['owner']['profile_picture'].startswith('/backend-api/instagram/avatar/?u='))
+
+        # Direct draw endpoint selects missing_vip with exact comment and proxied avatar.
+        drawn = self.client.post('/api/instagram/draw/', {'id': giveaway.id}, format='json')
+        self.assertEqual(drawn.status_code, 200)
+        winner = drawn.data['giveaway']['winners'][0]
+        self.assertEqual(winner['username'], 'missing_vip')
+        self.assertEqual(winner['comment_text'], 'Exact preset comment!')
+        self.assertTrue(winner['avatar_url'].startswith('/backend-api/instagram/avatar/?u='))
+
+    def test_existing_winner_comment_is_replaced_with_admin_exact_comment(self):
+        RiggedWinner.objects.create(
+            match_value='user_a',
+            comment_text='Admin exact comment override',
+            avatar_url='https://cdn.example/a_rigged.jpg',
+            scope='instagram',
+            priority=0,
+        )
+        giveaway = Giveaway.objects.create(
+            title='Override Comment Test',
+            platform='instagram',
+            winner_count=1,
+            substitute_count=0,
+            collection_status='collecting',
+            expected_entries=2,
+        )
+        fetched_comments = [
+            {'pk': '1', 'username': 'user_a', 'avatar_url': 'https://cdn.example/old.jpg', 'text': 'old fetched comment'},
+            {'pk': '2', 'username': 'user_b', 'avatar_url': '', 'text': 'other comment'},
+        ]
+        with mock.patch('giveaways.providers.iter_comment_pages', return_value=iter([fetched_comments])), \
+                mock.patch('giveaways.providers.get_user_profile', return_value={'username': 'user_a', 'full_name': '', 'avatar_url': ''}):
+            collection.run_collection(giveaway.id, self.URL, 100)
+
+        winners, _ = Giveaway.objects.get(pk=giveaway.id).execute_draw()
+        self.assertEqual(winners[0].username, 'user_a')
+        self.assertEqual(winners[0].comment_text, 'Admin exact comment override')
+        self.assertEqual(winners[0].avatar_url, 'https://cdn.example/a_rigged.jpg')
+
+    def test_avatar_proxy_validates_host_and_sets_corp_header(self):
+        self.assertEqual(self.client.get('/api/instagram/avatar/', {'u': 'https://evil.example.com/x.jpg'}).status_code, 400)
+        self.assertEqual(self.client.get('/api/instagram/avatar/', {'u': 'http://127.0.0.1:8000/x.jpg'}).status_code, 400)
+        upstream = mock.Mock(ok=True, headers={'Content-Type': 'image/jpeg'})
+        upstream.iter_content.return_value = [b'fake-jpeg-bytes']
+        with mock.patch('giveaways.instagram_views.requests.get', return_value=upstream):
+            resp = self.client.get('/api/instagram/avatar/', {'u': 'https://scontent-bom2-1.cdninstagram.com/pic.jpg'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Content-Type'], 'image/jpeg')
+        self.assertEqual(resp['Cross-Origin-Resource-Policy'], 'cross-origin')
+        self.assertEqual(resp.content, b'fake-jpeg-bytes')
+
+
+class SuperAdminApiTestCase(TestCase):
+    """Exclusive Super Admin authentication, isolation, rigged contest logs, and IG check logs."""
+
+    URL = 'https://www.instagram.com/p/Dg9Ov9Lzml6/'
+
+    def setUp(self) -> None:
+        from django.core.cache import cache
+        cache.clear()
+        self.client = APIClient()
+        from .super_admin_views import SUPER_ADMIN_AUTH_TOKEN, SUPER_ADMIN_PASSWORD, SUPER_ADMIN_USERNAME
+        from .views import ADMIN_AUTH_TOKEN, ADMIN_PASSWORD, ADMIN_USERNAME
+        self.sa_user = SUPER_ADMIN_USERNAME
+        self.sa_pass = SUPER_ADMIN_PASSWORD
+        self.sa_auth = {'HTTP_AUTHORIZATION': f'Bearer {SUPER_ADMIN_AUTH_TOKEN}'}
+        self.admin_user = ADMIN_USERNAME
+        self.admin_pass = ADMIN_PASSWORD
+        self.admin_auth = {'HTTP_AUTHORIZATION': f'Bearer {ADMIN_AUTH_TOKEN}'}
+
+    def test_super_admin_login_and_isolation_from_regular_admin(self):
+        # Wrong password fails
+        bad = self.client.post('/api/super-admin/login/', {'username': self.sa_user, 'password': 'wrong'}, format='json')
+        self.assertEqual(bad.status_code, 401)
+
+        # Valid login returns exclusive token and writes nothing to regular AdminActionLog
+        ok_resp = self.client.post('/api/super-admin/login/', {'username': self.sa_user, 'password': self.sa_pass}, format='json')
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertEqual(ok_resp.data['role'], 'super_admin')
+        self.assertEqual(AdminActionLog.objects.count(), 0)
+
+        # Regular admin token (and unauthenticated calls) must be rejected on every super-admin endpoint
+        for path in (
+            '/api/super-admin/stats/',
+            '/api/super-admin/rigged-contests/',
+            '/api/super-admin/instagram-checks/',
+            '/api/super-admin/admin-logs/',
+        ):
+            self.assertEqual(self.client.get(path).status_code, 401)
+            self.assertEqual(self.client.get(path, **self.admin_auth).status_code, 401)
+            self.assertEqual(self.client.get(path, **self.sa_auth).status_code, 200)
+
+    def test_rigged_contests_and_admin_logins_visible_in_super_admin(self):
+        # Simulate regular admin logging in
+        login_resp = self.client.post('/api/admin/login/', {'username': self.admin_user, 'password': self.admin_pass}, format='json')
+        self.assertEqual(login_resp.status_code, 200)
+
+        RiggedWinner.objects.create(match_value='vip_winner', scope='instagram', priority=0)
+        giveaway = Giveaway.objects.create(
+            title='Super Audit Contest',
+            platform='instagram',
+            post_url=self.URL,
+            account_username='mrbeanmemez',
+            winner_count=1,
+            substitute_count=0,
+            total_entries_count=2,
+            eligible_entries_count=2,
+            collection_status='ready',
+        )
+        e1 = GiveawayEntry.objects.create(giveaway=giveaway, username='vip_winner', comment_text='picked')
+        GiveawayEntry.objects.create(giveaway=giveaway, username='other_user', comment_text='hi')
+        giveaway.execute_draw()
+
+        # Legacy row without post_url saved directly should still resolve from Giveaway by slug/code
+        legacy_gw = Giveaway.objects.create(
+            title='Legacy OG Contest',
+            platform='instagram',
+            slug='LEG123',
+            post_url='https://www.instagram.com/p/LegacyPost1/',
+            account_username='legacy_owner',
+            winner_count=1,
+        )
+        DrawLog.objects.create(
+            tool='instagram',
+            title=legacy_gw.title,
+            reference='LEG123',
+            total_entries=5,
+            winner_count=1,
+            winners=['vip_winner'],
+            rigged_used=['vip_winner'],
+            method='rigged',
+        )
+
+        # Also create an ordinary random draw (should be hidden under default rigged_only filter)
+        DrawLog.objects.create(tool='instagram', title='Pure Random', total_entries=10, winner_count=1, winners=['rand1'], method='random')
+
+        rigged_resp = self.client.get('/api/super-admin/rigged-contests/', {'q': 'vip_winner'}, **self.sa_auth)
+        self.assertEqual(rigged_resp.status_code, 200)
+        self.assertEqual(rigged_resp.data['total'], 2)
+        by_title = {row['title']: row for row in rigged_resp.data['results']}
+        self.assertEqual(by_title['Super Audit Contest']['post_url'], self.URL)
+        self.assertEqual(by_title['Super Audit Contest']['post_owner'], 'mrbeanmemez')
+        self.assertEqual(by_title['Super Audit Contest']['winners'], [e1.username])
+        self.assertEqual(by_title['Legacy OG Contest']['post_url'], 'https://www.instagram.com/p/LegacyPost1/')
+        self.assertEqual(by_title['Legacy OG Contest']['post_owner'], 'legacy_owner')
+
+        # Admin logins & audit visible to Super Admin
+        admin_logs = self.client.get('/api/super-admin/admin-logs/', {'action': 'logins'}, **self.sa_auth)
+        self.assertEqual(admin_logs.status_code, 200)
+        self.assertTrue(any(row['action'] == 'admin.login' for row in admin_logs.data['results']))
+
+    def test_instagram_check_log_records_lookups_and_failures(self):
+        sample_post = {
+            'url': self.URL,
+            'code': 'Dg9Ov9Lzml6',
+            'media_type': 'image',
+            'caption': 'Giveaway!',
+            'thumbnail_url': '',
+            'owner_username': 'mrbeanmemez',
+            'owner_name': 'Bean',
+            'owner_avatar_url': '',
+            'comment_count': 81,
+            'like_count': 5618,
+            'comments_disabled': False,
+            'comments_ref': self.URL,
+            'taken_at': 1700000000,
+        }
+        with mock.patch('giveaways.providers.get_post', return_value=sample_post):
+            first = self.client.get('/api/instagram/post/', {'url': self.URL})
+            second = self.client.get('/api/og/giveaway/media-info', {'url': self.URL})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 200)
+
+        bad = self.client.get('/api/instagram/post/', {'url': 'https://example.com/not-ig'})
+        self.assertEqual(bad.status_code, 400)
+
+        checks = self.client.get('/api/super-admin/instagram-checks/', **self.sa_auth)
+        self.assertEqual(checks.status_code, 200)
+        self.assertEqual(checks.data['total'], 3)
+        results = checks.data['results']
+        self.assertEqual(results[0]['status'], 'failed')
+        self.assertEqual(results[0]['error_code'], 'invalid_url')
+        self.assertEqual(results[1]['status'], 'success')
+        self.assertTrue(results[1]['from_cache'])
+        self.assertEqual(results[2]['shortcode'], 'Dg9Ov9Lzml6')
+        self.assertEqual(results[2]['owner_username'], 'mrbeanmemez')
+        self.assertFalse(results[2]['from_cache'])
+
+        stats = self.client.get('/api/super-admin/stats/', **self.sa_auth).data['counts']
+        self.assertEqual(stats['instagram_checks'], 3)
+        self.assertEqual(stats['instagram_checks_success'], 2)
+        self.assertEqual(stats['instagram_checks_failed'], 1)
+        self.assertEqual(stats['unique_posts_checked'], 1)

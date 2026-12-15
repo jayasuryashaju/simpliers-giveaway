@@ -5,7 +5,7 @@
  * - Post link preview (thumbnail, owner, comment count)
  * - Cookie consent management (dismissible #consent-bar)
  * - Rules configuration (Winners, Substitutes, Filters)
- * - Real Instagram comments through the backend (HikerAPI): preview, collect, draw
+ * - Real Instagram comments through the backend (Python instaloader): preview, collect, draw
  * - Animated comment fetching & cryptographic winner draw
  * - Confetti celebration & Official Simpliers Certificate of Validity modal
  * - Certificate verification lookup

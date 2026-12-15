@@ -171,6 +171,22 @@ function multiPageRouter() {
           }
         }
 
+        // Exclusive Super Admin panel (/super-admin or /superadmin)
+        if (
+          url === '/super-admin' ||
+          url === '/super-admin/' ||
+          url === '/super-admin/index.html' ||
+          url === '/superadmin' ||
+          url === '/superadmin/'
+        ) {
+          const filePath = path.resolve(__dirname, 'public/super-admin/index.html')
+          if (fs.existsSync(filePath)) {
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            res.end(fs.readFileSync(filePath, 'utf-8'))
+            return
+          }
+        }
+
         next()
       })
     }

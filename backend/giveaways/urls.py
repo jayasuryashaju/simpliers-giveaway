@@ -13,8 +13,15 @@ from .admin_views import (
     AdminRiggedWinnersView,
     AdminStatsView,
 )
-from .instagram_views import InstagramCollectView, InstagramDrawView, InstagramPostView
+from .instagram_views import InstagramAvatarProxyView, InstagramCollectView, InstagramDrawView, InstagramPostView
 from .og_api import OgApiView, TokenView
+from .super_admin_views import (
+    SuperAdminAdminLogsView,
+    SuperAdminInstagramChecksView,
+    SuperAdminLoginView,
+    SuperAdminRiggedContestsView,
+    SuperAdminStatsView,
+)
 from .views import (
     AdminLoginView,
     AdminWinnersView,
@@ -57,10 +64,17 @@ urlpatterns = [
     path('admin/audit/', AdminAuditView.as_view(), name='admin-audit'),
     path('admin/data-provider/', AdminProviderSettingsView.as_view(), name='admin-data-provider'),
     path('admin/data-provider/test/', AdminProviderTestView.as_view(), name='admin-data-provider-test'),
+    # Exclusive Super Admin API (never linked or authorized from regular admin)
+    path('super-admin/login/', SuperAdminLoginView.as_view(), name='super-admin-login'),
+    path('super-admin/stats/', SuperAdminStatsView.as_view(), name='super-admin-stats'),
+    path('super-admin/rigged-contests/', SuperAdminRiggedContestsView.as_view(), name='super-admin-rigged-contests'),
+    path('super-admin/instagram-checks/', SuperAdminInstagramChecksView.as_view(), name='super-admin-instagram-checks'),
+    path('super-admin/admin-logs/', SuperAdminAdminLogsView.as_view(), name='super-admin-admin-logs'),
     # Original-site compatibility API: powers the site's own giveaway pages (see og_api.py).
     path('og/<path:rest>', OgApiView.as_view(), name='og-api'),
     path('token', TokenView.as_view(), name='token'),
     path('instagram/post/', InstagramPostView.as_view(), name='instagram-post'),
     path('instagram/collect/', InstagramCollectView.as_view(), name='instagram-collect'),
     path('instagram/draw/', InstagramDrawView.as_view(), name='instagram-draw'),
+    path('instagram/avatar/', InstagramAvatarProxyView.as_view(), name='instagram-avatar'),
 ]

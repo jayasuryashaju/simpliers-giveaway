@@ -7,26 +7,29 @@ in the URL, so they can be proxied by Render's static rewrite rules.
 """
 
 import logging
+import threading
 from collections import Counter
 from datetime import timedelta
 from typing import Any, Dict, Optional
 
-from django.db import transaction
+from django.db import close_old_connections, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import collection, providers
+from .instagram_views import proxied_media_url
 from .models import (
     AdminActionLog,
     DrawLog,
     ProviderSettings,
     RiggedWinner,
     log_admin_action,
+    log_instagram_check,
     next_rigged_priority,
 )
-from . import providers
 from .provider_common import COMMENTS_PER_REQUEST, DEFAULT_MAX_COMMENTS, HARD_MAX_COMMENTS, DataProviderError
 from .views import _check_admin_auth
 
@@ -96,6 +99,9 @@ def _serialize_winner(winner: RiggedWinner, usage: Optional[Dict[str, Dict[str, 
         'id': winner.id,
         'match_value': winner.match_value,
         'display_name': winner.display_name,
+        'comment_text': winner.comment_text,
+        'avatar_url': proxied_media_url(winner.avatar_url),
+        'profile_fetched_at': winner.profile_fetched_at,
         'notes': winner.notes,
         'scope': winner.scope,
         'is_active': winner.is_active,
@@ -105,6 +111,42 @@ def _serialize_winner(winner: RiggedWinner, usage: Optional[Dict[str, Dict[str, 
         'times_used': stats.get('times_used', 0),
         'last_used_at': stats.get('last_used_at'),
     }
+
+
+def _should_fetch_instagram_profile(winner: RiggedWinner) -> bool:
+    clean = (winner.match_value or '').strip().lstrip('@')
+    if not clean or any(ch.isspace() for ch in clean):
+        return False
+    return winner.scope == 'instagram' or bool((winner.comment_text or '').strip())
+
+
+def fetch_rigged_winner_profile(winner_id: int, force: bool = True) -> bool:
+    """Background worker target: fetch Instagram avatar & name for a rigged winner."""
+    try:
+        winner = RiggedWinner.objects.filter(pk=winner_id).first()
+        if not winner or not _should_fetch_instagram_profile(winner):
+            return False
+        return collection.refresh_rigged_winner_profile(winner, force=force)
+    except Exception:
+        logger.exception("Failed background profile fetch for rigged winner %s", winner_id)
+        return False
+    finally:
+        close_old_connections()
+
+
+def start_profile_fetch(winner: RiggedWinner, force: bool = True) -> None:
+    """Kick off a background thread to fetch Instagram profile details for a rigged winner."""
+    if not _should_fetch_instagram_profile(winner):
+        return
+    db_name = str(connection.settings_dict.get('NAME', ''))
+    if ':memory:' in db_name or 'memorydb' in db_name:
+        return
+    threading.Thread(
+        target=fetch_rigged_winner_profile,
+        args=(winner.id, force),
+        daemon=True,
+        name=f'ig-profile-{winner.id}',
+    ).start()
 
 
 def _serialize_draw(draw: DrawLog) -> Dict[str, Any]:
@@ -190,7 +232,10 @@ class AdminRiggedWinnersView(APIView):
         search = request.query_params.get('q', '').strip()
         if search:
             queryset = queryset.filter(
-                Q(match_value__icontains=search) | Q(display_name__icontains=search) | Q(notes__icontains=search)
+                Q(match_value__icontains=search)
+                | Q(display_name__icontains=search)
+                | Q(comment_text__icontains=search)
+                | Q(notes__icontains=search)
             )
         scope = request.query_params.get('scope', '').strip()
         if scope in VALID_SCOPES:
@@ -220,14 +265,17 @@ class AdminRiggedWinnersView(APIView):
             return _bad_request(f'"{match_value}" is already in the list.')
 
         is_active = _as_bool(request.data.get('is_active', True))
+        comment_text = str(request.data.get('comment_text', '')).strip()
         winner = RiggedWinner.objects.create(
             match_value=match_value,
             display_name=str(request.data.get('display_name', '')).strip()[:150],
+            comment_text=comment_text,
             notes=str(request.data.get('notes', '')).strip(),
             scope=scope,
             is_active=True if is_active is None else is_active,
             priority=next_rigged_priority(),
         )
+        start_profile_fetch(winner, force=True)
         log_admin_action(request, 'winner.create', match_value, f'scope={scope}')
         return Response({'winner': _serialize_winner(winner)}, status=status.HTTP_201_CREATED)
 
@@ -241,6 +289,7 @@ class AdminRiggedWinnersView(APIView):
             return Response({'detail': 'Winner not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         changes = []
+        should_fetch_profile = False
         if 'match_value' in request.data:
             match_value = str(request.data['match_value']).strip()
             if not match_value:
@@ -252,9 +301,19 @@ class AdminRiggedWinnersView(APIView):
             if match_value != winner.match_value:
                 changes.append(f'value "{winner.match_value}" -> "{match_value}"')
                 winner.match_value = match_value
+                winner.avatar_url = ''
+                winner.profile_fetched_at = None
+                should_fetch_profile = True
         if 'display_name' in request.data:
             winner.display_name = str(request.data['display_name']).strip()[:150]
             changes.append('label')
+        if 'comment_text' in request.data:
+            comment_text = str(request.data['comment_text']).strip()
+            if comment_text != winner.comment_text:
+                winner.comment_text = comment_text
+                changes.append('comment')
+                if not winner.avatar_url:
+                    should_fetch_profile = True
         if 'notes' in request.data:
             winner.notes = str(request.data['notes']).strip()
             changes.append('notes')
@@ -265,6 +324,10 @@ class AdminRiggedWinnersView(APIView):
             if scope != winner.scope:
                 changes.append(f'scope {winner.scope} -> {scope}')
                 winner.scope = scope
+                if scope == 'instagram' and not winner.avatar_url:
+                    should_fetch_profile = True
+        if _as_bool(request.data.get('refresh_profile')) is True:
+            should_fetch_profile = True
         toggled = None
         if 'is_active' in request.data:
             is_active = _as_bool(request.data['is_active'])
@@ -275,6 +338,8 @@ class AdminRiggedWinnersView(APIView):
                 winner.is_active = is_active
 
         winner.save()
+        if should_fetch_profile:
+            start_profile_fetch(winner, force=True)
         if toggled:
             log_admin_action(request, f'winner.{toggled}', winner.match_value)
         if changes:
@@ -390,10 +455,10 @@ class AdminProviderSettingsView(APIView):
     """
     HTTP Method: GET, PUT, DELETE
     URL Route: /api/admin/data-provider/
-    Description: Choose the Instagram data provider, save its API key and set the
-                 cap on comments fetched per giveaway. Keys saved here override
-                 the SOCIALFETCH_API_KEY / HIKERAPI_ACCESS_KEY environment
-                 variables. PUT with a blank key keeps the saved one; DELETE
+    Description: Configure the Python Instagram provider (`instaloader`), save its
+                 Instagram sessionid cookie and set the cap on comments fetched per
+                 giveaway. A value saved here overrides INSTAGRAM_SESSION_ID in the
+                 environment. PUT with a blank value keeps the saved one; DELETE
                  removes everything saved here.
     Access: Admin token protected
     """
@@ -425,11 +490,11 @@ class AdminProviderSettingsView(APIView):
             if name not in providers.PROVIDERS:
                 return _bad_request(f'Unknown provider "{name}".')
             key = str(value or '').strip()
-            if len(key) > 128:
-                return _bad_request('The API key is too long.')
+            if len(key) > 255:
+                return _bad_request('The session ID is too long.')
             if key:  # blank means "keep what is saved"
                 setattr(row, providers.PROVIDERS[name]['field'], key)
-                changed.append(f'{name}_key')
+                changed.append(f'{name}_session_id')
 
         if 'max_comments' in request.data:
             try:
@@ -459,9 +524,9 @@ class AdminProviderTestView(APIView):
     """
     HTTP Method: POST
     URL Route: /api/admin/data-provider/test/
-    Description: Checks an API key with a provider (free balance call) and reports
-                 what is left. Body: {"provider": "socialfetch", "access_key": "..."}
-                 - the typed key is used when given, otherwise the saved key.
+    Description: Verifies an Instagram session ID using Instaloader and reports
+                 the logged-in account. Body: {"provider": "instaloader", "access_key": "..."}
+                 - the typed value is used when given, otherwise the saved one.
                  {"silent": true} skips the audit log (automatic dashboard check).
     Access: Admin token protected
     """
@@ -477,8 +542,10 @@ class AdminProviderTestView(APIView):
         except DataProviderError as exc:
             if not silent:
                 log_admin_action(request, 'provider.test', provider, 'failed')
+                log_instagram_check(request, 'session_test', status='failed', error_code=exc.kind, error_detail=str(exc))
             return Response({'ok': False, 'kind': exc.kind, 'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         if not silent:
             log_admin_action(request, 'provider.test', provider, 'ok')
+            log_instagram_check(request, 'session_test', owner_username=str(balance.get('username') or ''), status='success')
         return Response({'ok': True, 'provider': provider, **balance})

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AdminActionLog, DrawLog, Giveaway, GiveawayEntry, RiggedWinner
+from .models import AdminActionLog, DrawLog, Giveaway, GiveawayEntry, InstagramCheckLog, RiggedWinner
 
 @admin.register(Giveaway)
 class GiveawayAdmin(admin.ModelAdmin):
@@ -29,3 +29,10 @@ class DrawLogAdmin(admin.ModelAdmin):
 class AdminActionLogAdmin(admin.ModelAdmin):
     list_display = ('action', 'target', 'ip_address', 'created_at')
     list_filter = ('action',)
+
+
+@admin.register(InstagramCheckLog)
+class InstagramCheckLogAdmin(admin.ModelAdmin):
+    list_display = ('source', 'shortcode', 'owner_username', 'status', 'from_cache', 'created_at')
+    list_filter = ('source', 'status', 'from_cache')
+    search_fields = ('post_url', 'shortcode', 'owner_username', 'error_detail')

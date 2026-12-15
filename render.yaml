@@ -11,7 +11,7 @@ services:
     rootDir: backend
     plan: free
     buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate"
-    # --timeout 120: a Bright Data post lookup can take ~40s (gunicorn defaults to 30s).
+    # --timeout 120: Instagram requests can take longer than gunicorn's 30s default.
     startCommand: "gunicorn simpliers_backend.wsgi:application --timeout 120"
     envVars:
       - key: SECRET_KEY
@@ -32,15 +32,12 @@ services:
       # https://simpliers-clone-frontend.onrender.com (comma-separate if more
       # than one origin) to restrict CORS properly.
       #
-      # Instagram comments come from Social Fetch, HikerAPI or Bright Data. Choose the provider
-      # and save its key from the admin dashboard (Instagram tab); these are only
-      # fallbacks. Also set ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_AUTH_TOKEN so
-      # the admin login is not the development default.
-      - key: SOCIALFETCH_API_KEY
-        sync: false
-      - key: HIKERAPI_ACCESS_KEY
-        sync: false
-      - key: BRIGHTDATA_API_KEY
+      # Instagram post and comment data comes from the Python `instaloader` library.
+      # Save an Instagram session ID from the admin dashboard (Instagram tab);
+      # this env var is an optional fallback. Also set ADMIN_USERNAME /
+      # ADMIN_PASSWORD / ADMIN_AUTH_TOKEN so the admin login is not the
+      # development default.
+      - key: INSTAGRAM_SESSION_ID
         sync: false
 
   - type: web
@@ -121,6 +118,21 @@ services:
         source: /backend-api/admin/data-provider/test/
         destination: https://simpliers-clone-backend.onrender.com/api/admin/data-provider/test/
       - type: rewrite
+        source: /backend-api/super-admin/login/
+        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/login/
+      - type: rewrite
+        source: /backend-api/super-admin/stats/
+        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/stats/
+      - type: rewrite
+        source: /backend-api/super-admin/rigged-contests/
+        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/rigged-contests/
+      - type: rewrite
+        source: /backend-api/super-admin/instagram-checks/
+        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/instagram-checks/
+      - type: rewrite
+        source: /backend-api/super-admin/admin-logs/
+        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/admin-logs/
+      - type: rewrite
         source: /backend-api/games/list-giveaways/save-list
         destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-list
       - type: rewrite
@@ -148,6 +160,9 @@ services:
       - type: rewrite
         source: /backend-api/instagram/draw/
         destination: https://simpliers-clone-backend.onrender.com/api/instagram/draw/
+      - type: rewrite
+        source: /backend-api/instagram/avatar/
+        destination: https://simpliers-clone-backend.onrender.com/api/instagram/avatar/
       # --- Cosmetic analytics/telemetry/token calls with no real backend ---
       # /api/token and /api/stats were hardcoded in the bundle with a leading
       # slash (absolute), which also hits Render's reserved /api/* prefix -
@@ -190,6 +205,12 @@ services:
       - type: rewrite
         source: /admin
         destination: /admin/index.html
+      - type: rewrite
+        source: /super-admin
+        destination: /super-admin/index.html
+      - type: rewrite
+        source: /superadmin
+        destination: /super-admin/index.html
       # --- Everything else: serve the scraped Nuxt app entry (client-side
       # router takes over from there), matching Vite's dev SPA fallback. ---
       - type: rewrite

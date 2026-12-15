@@ -1,8 +1,8 @@
 """
-Pieces shared by every Instagram data provider (Social Fetch, HikerAPI).
+Pieces shared by the Python Instagram data provider.
 
 A provider module exposes the same small interface, so the rest of the app
-never needs to know which one is active:
+never needs to know how Instagram is fetched:
 
     check_access_key(access_key)               -> {'remaining', 'unit', 'detail'}
     get_post(url, access_key)                  -> normalized post dict

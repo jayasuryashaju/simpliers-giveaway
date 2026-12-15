@@ -32,6 +32,12 @@ class GiveawayEntrySerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'is_winner', 'is_substitute', 'win_order', 'created_at']
 
+    def to_representation(self, instance: GiveawayEntry) -> Dict[str, Any]:
+        from .instagram_views import proxied_media_url
+        data = super().to_representation(instance)
+        data['avatar_url'] = proxied_media_url(data.get('avatar_url', ''))
+        return data
+
 
 class GiveawaySerializer(serializers.ModelSerializer):
     """

@@ -122,16 +122,12 @@ STORAGES = {
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Real Instagram post and comment data comes from a third-party provider:
-# Social Fetch (https://socialfetch.dev, default), HikerAPI (https://hikerapi.com)
-# or Bright Data (https://brightdata.com).
-# Pick the provider and save its key from the admin dashboard (Instagram tab);
-# these environment variables are only a fallback for the keys.
-SOCIALFETCH_API_KEY = os.environ.get('SOCIALFETCH_API_KEY', '')
-HIKERAPI_ACCESS_KEY = os.environ.get('HIKERAPI_ACCESS_KEY', '')
-BRIGHTDATA_API_KEY = os.environ.get('BRIGHTDATA_API_KEY', '')
+# Real Instagram post and comment data comes from the Python `instaloader`
+# library. Configure an optional Instagram session ID cookie from the admin
+# dashboard (Instagram tab); this environment variable is a fallback.
+INSTAGRAM_SESSION_ID = os.environ.get('INSTAGRAM_SESSION_ID', '')
 
-# Per-visitor limits (per hour) on public endpoints that spend provider credit.
+# Per-visitor limits (per hour) on public endpoints.
 INSTAGRAM_PREVIEW_LIMIT_PER_HOUR = int(os.environ.get('INSTAGRAM_PREVIEW_LIMIT_PER_HOUR', '60'))
 INSTAGRAM_DRAW_LIMIT_PER_HOUR = int(os.environ.get('INSTAGRAM_DRAW_LIMIT_PER_HOUR', '20'))
 

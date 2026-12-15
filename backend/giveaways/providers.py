@@ -1,48 +1,30 @@
 """
-Selects and configures the Instagram data provider used for real post and
-comment data. The active provider and its key are set from the admin
-dashboard; environment variables are only a fallback for the keys.
+Selects and configures the Python Instagram data provider used for real post and
+comment data (`instaloader`). The Instagram session ID is configured from the
+admin dashboard; `INSTAGRAM_SESSION_ID` in the environment is only a fallback.
 
-The rest of the app calls the functions here and never touches a specific
-provider module.
+The rest of the app calls the functions here and never touches the provider
+module directly.
 """
 
 from typing import Any, Dict, List
 
 from django.conf import settings
 
-from . import brightdata_api, hiker_api, socialfetch_api
+from . import instaloader_api
 from .provider_common import DEFAULT_MAX_COMMENTS, HARD_MAX_COMMENTS, DataProviderError
 
-DEFAULT_PROVIDER = 'socialfetch'
+DEFAULT_PROVIDER = 'instaloader'
 
 PROVIDERS = {
-    'socialfetch': {
-        'module': socialfetch_api,
-        'label': 'Social Fetch',
-        'env_setting': 'SOCIALFETCH_API_KEY',
-        'field': 'socialfetch_key',
-        'unit': 'credit',
-        'comments_per_unit': 15,
-        'site': 'https://app.socialfetch.dev',
-    },
-    'hikerapi': {
-        'module': hiker_api,
-        'label': 'HikerAPI',
-        'env_setting': 'HIKERAPI_ACCESS_KEY',
-        'field': 'hikerapi_key',
-        'unit': 'request',
-        'comments_per_unit': 15,
-        'site': 'https://hikerapi.com',
-    },
-    'brightdata': {
-        'module': brightdata_api,
-        'label': 'Bright Data',
-        'env_setting': 'BRIGHTDATA_API_KEY',
-        'field': 'brightdata_key',
-        'unit': 'record',
+    'instaloader': {
+        'module': instaloader_api,
+        'label': 'Instaloader (Python)',
+        'env_setting': 'INSTAGRAM_SESSION_ID',
+        'field': 'instagram_session_id',
+        'unit': 'session',
         'comments_per_unit': 1,
-        'site': 'https://brightdata.com/cp',
+        'site': 'https://www.instagram.com',
     },
 }
 
@@ -58,7 +40,7 @@ def active_name() -> str:
 
 
 def key_info(name: str) -> Dict[str, str]:
-    """The key for a provider and where it comes from. A key saved in the dashboard wins over the environment."""
+    """The credential for a provider and where it comes from. Dashboard wins over environment."""
     spec = PROVIDERS[name]
     row = _row()
     saved = (getattr(row, spec['field'], '') if row else '').strip()
@@ -86,7 +68,7 @@ def is_configured() -> bool:
 
 
 def providers_overview() -> List[Dict[str, Any]]:
-    """Every provider with its key status (never the key itself), for the dashboard."""
+    """Every provider with its session status (never the secret itself), for the dashboard."""
     active = active_name()
     result = []
     for name, spec in PROVIDERS.items():
@@ -113,16 +95,21 @@ def get_post(url: str) -> Dict[str, Any]:
     return module.get_post(url, key)
 
 
+def get_user_profile(username: str) -> Dict[str, str]:
+    module, key = _active()
+    return module.get_user_profile(username, key)
+
+
 def iter_comment_pages(comments_ref: str, max_comments: int):
     module, key = _active()
     return module.iter_comment_pages(comments_ref, max_comments, key)
 
 
 def check_key(provider: str, access_key: str = '') -> Dict[str, Any]:
-    """Check a key (the typed one, else the saved one) for a specific provider."""
+    """Check a session ID (the typed one, else the saved one) for the provider."""
     if provider not in PROVIDERS:
         raise DataProviderError('Unknown provider.', kind='invalid_url')
     key = (access_key or '').strip() or key_info(provider)['key']
     if not key:
-        raise DataProviderError('Enter an API key first.', kind='not_configured')
+        raise DataProviderError('Enter an Instagram session ID first.', kind='not_configured')
     return PROVIDERS[provider]['module'].check_access_key(key)

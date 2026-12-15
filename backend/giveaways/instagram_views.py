@@ -13,16 +13,19 @@ they are rate limited per visitor.
 """
 
 import logging
+from urllib.parse import quote, urlparse
 
+import requests
 from django.conf import settings
 from django.core.cache import cache
+from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import collection, providers
-from .models import Giveaway
+from .models import Giveaway, log_instagram_check
 from .provider_common import DataProviderError, normalize_post_url
 from .serializers import GiveawaySerializer
 
@@ -75,6 +78,11 @@ def _too_many_requests() -> Response:
     )
 
 
+def is_post_cached(canonical_url: str) -> bool:
+    """Return True when the active provider has a cached snapshot for this post."""
+    return cache.get(f'ig-post:{providers.active_name()}:{canonical_url}') is not None
+
+
 def _cached_post(canonical_url: str, refresh: bool = False):
     """Post details, cached briefly so a preview followed by a draw costs one lookup."""
     key = f'ig-post:{providers.active_name()}:{canonical_url}'
@@ -102,21 +110,28 @@ class InstagramPostView(APIView):
     """
 
     def get(self, request) -> Response:
+        raw_url = request.query_params.get('url', '')
         try:
-            canonical = normalize_post_url(request.query_params.get('url', ''))
+            canonical = normalize_post_url(raw_url)
         except DataProviderError as exc:
+            log_instagram_check(request, 'post_lookup', post_url=raw_url, status='failed', error_code=exc.kind, error_detail=str(exc))
             return _provider_error_response(exc)
 
         # ?refresh=1 (the "Reload Post" button) skips the cache and so counts against the limit.
         refresh = request.query_params.get('refresh') == '1'
-        if (refresh or cache.get(f'ig-post:{providers.active_name()}:{canonical}') is None) and _rate_limited(
+        was_cached = (not refresh) and is_post_cached(canonical)
+        if (refresh or not was_cached) and _rate_limited(
             request, 'preview', settings.INSTAGRAM_PREVIEW_LIMIT_PER_HOUR
         ):
+            log_instagram_check(request, 'post_lookup', post_url=canonical, status='failed', error_code='rate_limit', error_detail='Rate limited')
             return _too_many_requests()
         try:
             post = _cached_post(canonical, refresh=refresh)
         except DataProviderError as exc:
+            log_instagram_check(request, 'post_lookup', post_url=canonical, status='failed', error_code=exc.kind, error_detail=str(exc))
             return _provider_error_response(exc)
+
+        log_instagram_check(request, 'post_lookup', post_url=canonical, post=post, status='success', from_cache=was_cached)
 
         max_comments = providers.max_comments()
         return Response({
@@ -124,15 +139,84 @@ class InstagramPostView(APIView):
             'code': post['code'],
             'media_type': post['media_type'],
             'caption': post['caption'],
-            'thumbnail_url': post['thumbnail_url'],
+            'thumbnail_url': proxied_media_url(post['thumbnail_url']),
             'owner_username': post['owner_username'],
-            'owner_avatar_url': post['owner_avatar_url'],
+            'owner_avatar_url': proxied_media_url(post['owner_avatar_url']),
             'comment_count': post['comment_count'],
             'like_count': post['like_count'],
             'comments_disabled': post['comments_disabled'],
             'max_comments': max_comments,
             'will_fetch': min(post['comment_count'], max_comments),
         })
+
+
+ALLOWED_MEDIA_HOST_SUFFIXES = ('.cdninstagram.com', '.fbcdn.net', '.instagram.com')
+MAX_PROXY_IMAGE_BYTES = 3 * 1024 * 1024
+
+
+def _is_allowed_media_url(raw_url: str) -> bool:
+    try:
+        parsed = urlparse((raw_url or '').strip())
+    except ValueError:
+        return False
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+        return False
+    host = parsed.hostname.lower()
+    return any(host == s.lstrip('.') or host.endswith(s) for s in ALLOWED_MEDIA_HOST_SUFFIXES)
+
+
+def proxied_media_url(url: str) -> str:
+    """
+    Wrap Instagram/Facebook CDN image URLs through our same-origin proxy so
+    browsers do not block them via `Cross-Origin-Resource-Policy: same-origin`.
+    """
+    raw = (url or '').strip()
+    if not raw or raw.startswith('/'):
+        return raw
+    try:
+        host = (urlparse(raw).hostname or '').lower()
+    except ValueError:
+        return raw
+    if any(host.endswith(suffix) for suffix in ('.cdninstagram.com', '.fbcdn.net')):
+        return f'/backend-api/instagram/avatar/?u={quote(raw, safe="")}'
+    return raw
+
+
+class InstagramAvatarProxyView(APIView):
+    """
+    HTTP Method: GET
+    URL Route: /api/instagram/avatar/?u=<https://scontent-...cdninstagram.com/...>
+    Description: Same-origin image proxy for Instagram CDN thumbnails/avatars so
+                 browsers are not blocked by Instagram's CORP: same-origin header.
+    Access: Public (restricted strictly to Instagram/Meta CDN hosts)
+    """
+
+    def get(self, request) -> HttpResponse:
+        target = request.query_params.get('u', '')
+        if not _is_allowed_media_url(target):
+            return Response({'detail': 'Invalid media URL.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            upstream = requests.get(target, timeout=10, stream=True)
+        except requests.RequestException:
+            return Response({'detail': 'Could not load image.'}, status=status.HTTP_502_BAD_GATEWAY)
+        if not upstream.ok:
+            return Response({'detail': 'Image unavailable.'}, status=status.HTTP_404_NOT_FOUND)
+        content_type = (upstream.headers.get('Content-Type') or '').split(';')[0].strip().lower()
+        if not content_type.startswith('image/'):
+            return Response({'detail': 'Not an image.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        chunks = []
+        total = 0
+        for chunk in upstream.iter_content(chunk_size=32768):
+            total += len(chunk)
+            if total > MAX_PROXY_IMAGE_BYTES:
+                return Response({'detail': 'Image too large.'}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+            chunks.append(chunk)
+
+        response = HttpResponse(b''.join(chunks), content_type=content_type)
+        response['Cache-Control'] = 'public, max-age=3600'
+        response['Cross-Origin-Resource-Policy'] = 'cross-origin'
+        return response
 
 
 class InstagramCollectView(APIView):
@@ -145,23 +229,33 @@ class InstagramCollectView(APIView):
     """
 
     def post(self, request) -> Response:
+        raw_url = str(request.data.get('url', ''))
         try:
-            canonical = normalize_post_url(str(request.data.get('url', '')))
+            canonical = normalize_post_url(raw_url)
         except DataProviderError as exc:
+            log_instagram_check(request, 'collect_start', post_url=raw_url, status='failed', error_code=exc.kind, error_detail=str(exc))
             return _provider_error_response(exc)
         if not providers.is_configured():
+            log_instagram_check(request, 'collect_start', post_url=canonical, status='failed', error_code='not_configured', error_detail='Not configured')
             return _provider_error_response(DataProviderError('not configured', kind='not_configured'))
         if _rate_limited(request, 'draw', settings.INSTAGRAM_DRAW_LIMIT_PER_HOUR):
+            log_instagram_check(request, 'collect_start', post_url=canonical, status='failed', error_code='rate_limit', error_detail='Rate limited')
             return _too_many_requests()
 
+        was_cached = is_post_cached(canonical)
         try:
             post = _cached_post(canonical)
         except DataProviderError as exc:
+            log_instagram_check(request, 'collect_start', post_url=canonical, status='failed', error_code=exc.kind, error_detail=str(exc))
             return _provider_error_response(exc)
         if post['comments_disabled']:
+            log_instagram_check(request, 'collect_start', post_url=canonical, post=post, status='failed', error_code='no_comments', error_detail='Comments disabled', from_cache=was_cached)
             return Response({'detail': 'Comments are turned off for this post.', 'code': 'no_comments'}, status=status.HTTP_400_BAD_REQUEST)
         if post['comment_count'] == 0:
+            log_instagram_check(request, 'collect_start', post_url=canonical, post=post, status='failed', error_code='no_comments', error_detail='No comments', from_cache=was_cached)
             return Response({'detail': 'This post has no comments to draw from.', 'code': 'no_comments'}, status=status.HTTP_400_BAD_REQUEST)
+
+        log_instagram_check(request, 'collect_start', post_url=canonical, post=post, status='success', from_cache=was_cached)
 
         max_comments = providers.max_comments()
         giveaway = Giveaway.objects.create(
