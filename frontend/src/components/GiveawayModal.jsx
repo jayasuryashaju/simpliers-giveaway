@@ -21,7 +21,6 @@ import {
   Award
 } from 'lucide-react';
 import { InstagramIcon, TwitterIcon, YoutubeIcon, FacebookIcon } from './SocialIcons';
-import { getApiBaseUrl } from '../services/api';
 
 // Web Audio API Sound Generator for suspense and celebration
 const playSound = (type) => {
@@ -192,7 +191,7 @@ export default function GiveawayModal({ isOpen, onClose, initialPlatform = 'inst
         generate_mock_entries: extractedEntries.length === 0
       };
 
-      const createRes = await fetch(`${getApiBaseUrl()}/giveaways/`, {
+      const createRes = await fetch('http://127.0.0.1:8000/api/giveaways/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -200,7 +199,7 @@ export default function GiveawayModal({ isOpen, onClose, initialPlatform = 'inst
       const createdData = await createRes.json();
 
       // 2. Trigger cryptographic draw
-      const drawRes = await fetch(`${getApiBaseUrl()}/giveaways/${createdData.id}/draw/`, {
+      const drawRes = await fetch(`http://127.0.0.1:8000/api/giveaways/${createdData.id}/draw/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });

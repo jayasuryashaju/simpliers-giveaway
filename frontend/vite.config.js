@@ -95,7 +95,6 @@ function nuxtApiPathFixMiddleware() {
   // Django), others relative (never reach the proxy at all). Short-circuit
   // both with harmless mock responses instead of building real endpoints.
   const mockJsonBySuffix = {
-    'api/token': { 'tracker-token': 'local-dev-token', data: { session: {}, limits: {}, user: null } },
     'api/stats': { data: {} },
     'api/account/subscription': { data: { subscription: null } },
     'api/track/log-event-web': { data: {} },
@@ -104,6 +103,11 @@ function nuxtApiPathFixMiddleware() {
     'api/track/sync-tracker-domain': { data: {} },
     'api/track/tracker-domain-sync-error-log': { data: {} },
     'api/track': { data: {} },
+    // Real subscription plans (captured from simpliers.com) so the "Subscribe"
+    // popup shown after a list-picker result has plans to render.
+    'api/prices/subscription/list-plans': JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, 'public/_api-mocks/list-plans.json'), 'utf8')
+    ),
   }
 
   return {
@@ -153,41 +157,6 @@ function multiPageRouter() {
           }
         }
 
-        // Instagram Giveaway page
-        if (
-          url === '/en/giveaway/instagram' ||
-          url === '/en/giveaway/instagram/' ||
-          url === '/giveaway/instagram' ||
-          url === '/giveaway/instagram/' ||
-          url === '/instagram' ||
-          url === '/instagram.html'
-        ) {
-          const filePath = path.resolve(__dirname, 'public/en/giveaway/instagram/index.html')
-          if (fs.existsSync(filePath)) {
-            res.setHeader('Content-Type', 'text/html; charset=utf-8')
-            res.end(fs.readFileSync(filePath, 'utf-8'))
-            return
-          }
-        }
-
-
-        // Online Random Selector page (/en/games/list, /games/list, /random_selector)
-        if (
-          url === '/en/games/list' ||
-          url === '/en/games/list/' ||
-          url === '/games/list' ||
-          url === '/games/list/' ||
-          url === '/random_selector' ||
-          url === '/random_selector.html'
-        ) {
-          const filePath = path.resolve(__dirname, 'public/en/games/list/index.html')
-          if (fs.existsSync(filePath)) {
-            res.setHeader('Content-Type', 'text/html; charset=utf-8')
-            res.end(fs.readFileSync(filePath, 'utf-8'))
-            return
-          }
-        }
-
         // Admin panel (/admin)
         if (
           url === '/admin' ||
@@ -211,14 +180,6 @@ function multiPageRouter() {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), nuxtApiPathFixMiddleware(), ipxMiddleware(), multiPageRouter()],
-  build: {
-    rollupOptions: {
-      input: {
-        main: path.resolve(__dirname, 'index.html'),
-        app: path.resolve(__dirname, 'app.html'),
-      }
-    }
-  },
   server: {
     port: 5173,
     host: '127.0.0.1',
@@ -226,8 +187,14 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:8000',
         changeOrigin: true
+      },
+      // backend_api.js (admin panel, random_selector.html, instagram.html)
+      // calls this prefix instead of /api directly - see its comment for why.
+      '/backend-api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/backend-api/, '/api')
       }
     }
   }
 })
-

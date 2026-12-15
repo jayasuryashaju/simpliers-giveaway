@@ -2,8 +2,19 @@
 URL routing for the giveaways and tools endpoints.
 """
 
-from django.urls import path, re_path
+from django.urls import path
 
+from .admin_views import (
+    AdminAuditView,
+    AdminDrawsView,
+    AdminProviderSettingsView,
+    AdminProviderTestView,
+    AdminRiggedWinnersReorderView,
+    AdminRiggedWinnersView,
+    AdminStatsView,
+)
+from .instagram_views import InstagramCollectView, InstagramDrawView, InstagramPostView
+from .og_api import OgApiView, TokenView
 from .views import (
     AdminLoginView,
     AdminWinnersView,
@@ -15,12 +26,6 @@ from .views import (
     NuxtSaveGiveawayFinalView,
     NuxtSaveGiveawayView,
     NuxtSaveListView,
-    NuxtStatsView,
-    NuxtSubscriptionView,
-    NuxtTokenView,
-    NuxtTrackView,
-    PresetWinnersView,
-    RiggedDrawView,
     ToolCaptionGeneratorView,
     ToolCoinFlipView,
     ToolDiceRollView,
@@ -35,15 +40,9 @@ urlpatterns = [
     path('giveaways/<int:pk>/entries/', GiveawayEntriesListView.as_view(), name='giveaway-entries-list'),
     path('giveaways/<int:pk>/draw/', GiveawayDrawView.as_view(), name='giveaway-draw'),
     path('giveaways/verify/<str:certificate_code>/', CertificateVerifyView.as_view(), name='certificate-verify'),
-    path('giveaways/preset-winners/', PresetWinnersView.as_view(), name='preset-winners'),
-    path('giveaways/draw-rigged/', RiggedDrawView.as_view(), name='rigged-draw'),
     path('games/list-giveaways/save-list', NuxtSaveListView.as_view(), name='nuxt-save-list'),
     path('games/list-giveaways/save', NuxtSaveGiveawayView.as_view(), name='nuxt-save-giveaway'),
     path('games/list-giveaways/save-giveaway', NuxtSaveGiveawayFinalView.as_view(), name='nuxt-save-giveaway-final'),
-    re_path(r'^token/?$', NuxtTokenView.as_view(), name='nuxt-token'),
-    re_path(r'^stats/?$', NuxtStatsView.as_view(), name='nuxt-stats'),
-    re_path(r'^account/subscription/?$', NuxtSubscriptionView.as_view(), name='nuxt-subscription'),
-    re_path(r'^track(?:/.*)?$', NuxtTrackView.as_view(), name='nuxt-track'),
     path('tools/random-number/', ToolRandomNumberView.as_view(), name='tool-random-number'),
     path('tools/roll-dice/', ToolDiceRollView.as_view(), name='tool-roll-dice'),
     path('tools/flip-coin/', ToolCoinFlipView.as_view(), name='tool-flip-coin'),
@@ -51,4 +50,17 @@ urlpatterns = [
     path('tools/excel-winner/', ToolExcelWinnerView.as_view(), name='tool-excel-winner'),
     path('admin/login/', AdminLoginView.as_view(), name='admin-login'),
     path('admin/winners/', AdminWinnersView.as_view(), name='admin-winners'),
+    path('admin/stats/', AdminStatsView.as_view(), name='admin-stats'),
+    path('admin/rigged-winners/', AdminRiggedWinnersView.as_view(), name='admin-rigged-winners'),
+    path('admin/rigged-winners/reorder/', AdminRiggedWinnersReorderView.as_view(), name='admin-rigged-winners-reorder'),
+    path('admin/draws/', AdminDrawsView.as_view(), name='admin-draws'),
+    path('admin/audit/', AdminAuditView.as_view(), name='admin-audit'),
+    path('admin/data-provider/', AdminProviderSettingsView.as_view(), name='admin-data-provider'),
+    path('admin/data-provider/test/', AdminProviderTestView.as_view(), name='admin-data-provider-test'),
+    # Original-site compatibility API: powers the site's own giveaway pages (see og_api.py).
+    path('og/<path:rest>', OgApiView.as_view(), name='og-api'),
+    path('token', TokenView.as_view(), name='token'),
+    path('instagram/post/', InstagramPostView.as_view(), name='instagram-post'),
+    path('instagram/collect/', InstagramCollectView.as_view(), name='instagram-collect'),
+    path('instagram/draw/', InstagramDrawView.as_view(), name='instagram-draw'),
 ]

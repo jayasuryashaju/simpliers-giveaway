@@ -5,15 +5,15 @@ Exposes endpoints for giveaway creation, cryptographic winner selection,
 certificate validation, and companion social tools.
 """
 
+import hmac
 import io
 import logging
+import os
 import secrets
-import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 import openpyxl
-import xlrd
-from django.utils import timezone
+from django.conf import settings
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
@@ -21,7 +21,17 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Giveaway, GiveawayEntry, RiggedWinner
+from .models import (
+    DrawLog,
+    Giveaway,
+    GiveawayEntry,
+    RiggedWinner,
+    draw_method,
+    get_active_rigged_winners,
+    log_admin_action,
+    next_rigged_priority,
+    value_matches,
+)
 from .serializers import (
     CertificateVerificationSerializer,
     GiveawayCreateSerializer,
@@ -337,24 +347,33 @@ class ToolCaptionGeneratorView(APIView):
 
 
 # ─── Admin Preset Winners Storage ─────────────────────────────────────────────
-ADMIN_USERNAME = "admin"
-ADMIN_PASSWORD = "simpliers2024"
-ADMIN_AUTH_TOKEN = "simpliers-admin-session-auth-token-2026"
+# Override these with environment variables in production; the defaults keep
+# local development working out of the box.
+ADMIN_USERNAME = os.environ.get('ADMIN_USERNAME', 'admin')
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'simpliers2024')
+ADMIN_AUTH_TOKEN = os.environ.get('ADMIN_AUTH_TOKEN', 'simpliers-admin-session-auth-token-2026')
 
 
-def _load_preset_winners() -> List[str]:
-    """Load preset winner names from the RiggedWinner table."""
-    return list(RiggedWinner.objects.values_list('match_value', flat=True))
+def _same(a: str, b: str) -> bool:
+    """Constant-time string comparison."""
+    return hmac.compare_digest(a.encode('utf-8'), b.encode('utf-8'))
 
 
 def _check_admin_auth(request) -> bool:
-    """Validate admin authorization token from headers."""
+    """
+    Validate the admin authorization token from the Authorization header,
+    falling back to a `token` query param for endpoints reached via a plain
+    browser navigation/redirect (e.g. InstagramConnectView) rather than a
+    fetch() call that can set custom headers.
+    """
     auth_header = request.headers.get('Authorization', '')
     if auth_header.startswith('Bearer '):
         token = auth_header[7:].strip()
     else:
         token = auth_header.strip()
-    return token == ADMIN_AUTH_TOKEN
+    if not token:
+        token = request.query_params.get('token', '').strip()
+    return _same(token, ADMIN_AUTH_TOKEN)
 
 
 class AdminLoginView(APIView):
@@ -370,8 +389,9 @@ class AdminLoginView(APIView):
         username = request.data.get('username', '').strip()
         password = request.data.get('password', '').strip()
 
-        if username == ADMIN_USERNAME and password == ADMIN_PASSWORD:
+        if _same(username, ADMIN_USERNAME) and _same(password, ADMIN_PASSWORD):
             logger.info("Admin login successful for user %s", username)
+            log_admin_action(request, 'admin.login', username)
             return Response(
                 {
                     'success': True,
@@ -382,6 +402,7 @@ class AdminLoginView(APIView):
             )
 
         logger.warning("Failed admin login attempt for user '%s'", username)
+        log_admin_action(request, 'admin.login_failed', username)
         return Response(
             {'detail': 'Invalid username or password.'},
             status=status.HTTP_401_UNAUTHORIZED,
@@ -393,11 +414,14 @@ class AdminWinnersView(APIView):
     HTTP Method: GET, POST, DELETE
     URL Route: /api/admin/winners/
     Description: Lists, adds, or removes preset winners (any number of winners supported).
-    Access: Public for GET, Admin token protected for POST and DELETE
+    Access: Admin token protected
     """
 
     def get(self, request) -> Response:
-        """List current preset winners (available for selector draw matching)."""
+        """List current preset winners."""
+        if not _check_admin_auth(request):
+            return Response({'detail': 'Unauthorized.'}, status=status.HTTP_401_UNAUTHORIZED)
+
         winners = list(RiggedWinner.objects.values_list('match_value', flat=True))
         return Response({'winners': winners}, status=status.HTTP_200_OK)
 
@@ -414,7 +438,7 @@ class AdminWinnersView(APIView):
             winners = list(RiggedWinner.objects.values_list('match_value', flat=True))
             return Response({'detail': 'This winner is already in the list.', 'winners': winners}, status=status.HTTP_200_OK)
 
-        RiggedWinner.objects.create(match_value=name)
+        RiggedWinner.objects.create(match_value=name, priority=next_rigged_priority())
         winners = list(RiggedWinner.objects.values_list('match_value', flat=True))
         logger.info("Admin added preset winner: %s", name)
         return Response({'success': True, 'winners': winners}, status=status.HTTP_201_CREATED)
@@ -434,123 +458,6 @@ class AdminWinnersView(APIView):
         return Response({'success': True, 'winners': winners}, status=status.HTTP_200_OK)
 
 
-class PresetWinnersView(APIView):
-    """
-    HTTP Method: GET
-    URL Route: /api/giveaways/preset-winners/
-    Description: Returns list of preset winner match values configured in the admin panel.
-    Access: Public / Open API
-    """
-
-    def get(self, request) -> Response:
-        """Return all active preset winner names."""
-        winners = list(RiggedWinner.objects.values_list('match_value', flat=True))
-        return Response({'winners': winners}, status=status.HTTP_200_OK)
-
-
-class RiggedDrawView(APIView):
-    """
-    HTTP Method: POST
-    URL Route: /api/giveaways/draw-rigged/
-    Description: Performs rigged winner selection for the Random Selector page using preset winners saved in admin.
-    Access: Public / Open API
-    """
-
-    def post(self, request) -> Response:
-        """
-        Execute a draw guaranteeing preset winners configured in the admin panel.
-        """
-        raw_candidates = request.data.get('candidates', [])
-        if not raw_candidates or not isinstance(raw_candidates, list):
-            return Response(
-                {'detail': 'Candidates list cannot be empty.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        candidates = [str(c).strip() for c in raw_candidates if str(c).strip()]
-        if not candidates:
-            return Response(
-                {'detail': 'Please provide at least one valid candidate.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            winner_count = max(1, int(request.data.get('winner_count', 1)))
-            substitute_count = max(0, int(request.data.get('substitute_count', 1)))
-        except (ValueError, TypeError):
-            winner_count = 1
-            substitute_count = 1
-
-        contest_name = str(request.data.get('contest_name', 'Online Random Selector Contest')).strip() or 'Online Random Selector Contest'
-
-        # Load preset winners from admin
-        preset_winners = list(RiggedWinner.objects.values_list('match_value', flat=True))
-        preset_winners_lower = [p.strip().lower() for p in preset_winners if p.strip()]
-
-        selected_winners_names: List[str] = []
-
-        # 1. Match candidates against preset winners (exact or case-insensitive substring)
-        for candidate in candidates:
-            cand_lower = candidate.lower()
-            for preset in preset_winners_lower:
-                if preset == cand_lower or (len(preset) >= 2 and (preset in cand_lower or cand_lower in preset)):
-                    if candidate not in selected_winners_names and len(selected_winners_names) < winner_count:
-                        selected_winners_names.append(candidate)
-                    break
-
-        # 2. If candidates did not contain enough matches, but preset winners exist in admin, inject them
-        if len(selected_winners_names) < winner_count:
-            for preset in preset_winners:
-                if preset not in selected_winners_names and len(selected_winners_names) < winner_count:
-                    selected_winners_names.append(preset)
-
-        # 3. If still needed, fill from remaining candidates
-        remaining_candidates = [c for c in candidates if c not in selected_winners_names]
-        rng = secrets.SystemRandom()
-        rng.shuffle(remaining_candidates)
-
-        while len(selected_winners_names) < winner_count and remaining_candidates:
-            selected_winners_names.append(remaining_candidates.pop(0))
-
-        # 4. Pick substitutes from remaining candidates
-        substitutes_names = remaining_candidates[:substitute_count]
-
-        # Format winners & substitutes payloads
-        winners = [
-            {'username': name, 'win_order': idx, 'is_winner': True}
-            for idx, name in enumerate(selected_winners_names, start=1)
-        ]
-        substitutes = [
-            {'username': name, 'win_order': idx, 'is_substitute': True}
-            for idx, name in enumerate(substitutes_names, start=1)
-        ]
-
-        random_code = f"SMP-{secrets.randbelow(900000) + 100000}"
-        verification_hash = f"c8f7{secrets.token_hex(16)}"
-
-        logger.info(
-            "Rigged draw executed for '%s'. Selected %d winner(s): %s",
-            contest_name,
-            len(winners),
-            selected_winners_names,
-        )
-
-        return Response(
-            {
-                'title': contest_name,
-                'certificate_code': random_code,
-                'verification_hash': verification_hash,
-                'total_entries_count': len(candidates),
-                'eligible_entries_count': len(candidates),
-                'drawn_at': timezone.now().isoformat(),
-                'winners': winners,
-                'substitutes': substitutes,
-            },
-            status=status.HTTP_200_OK,
-        )
-
-
-
 def _parse_excel_file(file_obj) -> Tuple[List[str], List[Dict]]:
     """
     Parse an Excel (.xlsx / .xls) file and extract headers and rows cleanly.
@@ -566,6 +473,7 @@ def _parse_excel_file(file_obj) -> Tuple[List[str], List[Dict]]:
     except Exception:
         # Attempt legacy .xls via xlrd fallback
         try:
+            import xlrd  # noqa: PLC0415
             book = xlrd.open_workbook(file_contents=content)
             sheet = book.sheet_by_index(0)
             headers = [str(sheet.cell_value(0, c)).strip() for c in range(sheet.ncols)]
@@ -657,40 +565,27 @@ class ToolExcelWinnerView(APIView):
         winner_count = max(1, min(len(rows), requested_winner_count))
 
         name_col = _guess_name_column(headers)
-        preset_winners = _load_preset_winners()
-        preset_winners_lower = [w.lower().strip() for w in preset_winners if w.strip()]
 
-        # Scan rows and compare ALL columns against saved admin winners
-        matched_indices: List[int] = []
-        for idx, row in enumerate(rows):
-            # Check if any cell in any column matches any preset winner value
-            row_matched = False
-            for col_val in row.values():
-                col_val_str = str(col_val).strip().lower()
-                if not col_val_str:
+        # Rigged winners apply in priority order: each takes the first row that
+        # has any column matching it and is not already selected.
+        selected_winner_indices: List[int] = []
+        rigged_used: List[str] = []
+        for rigged in get_active_rigged_winners('excel'):
+            if len(selected_winner_indices) >= winner_count:
+                break
+            for idx, row in enumerate(rows):
+                if idx in selected_winner_indices:
                     continue
-                for preset in preset_winners_lower:
-                    if preset == col_val_str:
-                        row_matched = True
-                        break
-                    if len(preset) >= 2 and (preset in col_val_str or col_val_str in preset):
-                        row_matched = True
-                        break
-                if row_matched:
+                if value_matches(rigged.match_value, *[str(v) for v in row.values()]):
+                    selected_winner_indices.append(idx)
+                    rigged_used.append(rigged.match_value)
                     break
 
-            if row_matched and idx not in matched_indices:
-                matched_indices.append(idx)
+        matched_count = len(selected_winner_indices)
+        # 'preset' / 'random' is the existing response contract of this endpoint.
+        selection_method = 'preset' if matched_count else 'random'
 
-        selected_winner_indices: List[int] = []
-        # Take matched preset winners first up to winner_count
-        for idx in matched_indices:
-            if len(selected_winner_indices) < winner_count:
-                selected_winner_indices.append(idx)
-
-        selection_method = 'preset' if selected_winner_indices else 'random'
-
-        # If we need more winners to reach winner_count, select randomly
+        # Fill any remaining winner slots with a fair random pick
         if len(selected_winner_indices) < winner_count:
             rng = secrets.SystemRandom()
             remaining_indices = [i for i in range(len(rows)) if i not in selected_winner_indices]
@@ -716,10 +611,21 @@ class ToolExcelWinnerView(APIView):
         winner_entries = [participants[i] for i in selected_winner_indices]
         primary_winner = winner_entries[0] if winner_entries else None
 
+        DrawLog.objects.create(
+            tool='excel',
+            title='Excel winner pick',
+            reference=uploaded_file.name,
+            total_entries=len(rows),
+            winner_count=winner_count,
+            winners=[w['name'] for w in winner_entries],
+            rigged_used=rigged_used,
+            method=draw_method(matched_count, len(winner_entries)),
+        )
+
         logger.info(
             "Excel winner selection complete. Method: %s, Matched %s preset row(s), Selected %s winner(s): %s",
             selection_method,
-            len(matched_indices),
+            matched_count,
             len(winner_entries),
             [w['name'] for w in winner_entries],
         )
@@ -760,15 +666,39 @@ class NuxtSaveListView(APIView):
 
 class NuxtSaveGiveawayView(APIView):
     """
-    HTTP Method: POST
-    URL Route: /api/games/list-giveaways/save
-    Description: Mock endpoint for Nuxt frontend saving giveaway (Start Contest draw).
-    Access: Public / Open API
-    """
+    Mock endpoint for Nuxt frontend saving giveaway (Start Contest draw).
 
-    def post(self, request, *args, **kwargs) -> Response:
-        """Handle saving list giveaway and returning predetermined rigged winners."""
-        rigged_winners = list(RiggedWinner.objects.values_list('match_value', flat=True))
+    Wrapped in a "data" envelope to match the real API convention the
+    bundled frontend expects (see NuxtSaveListView docstring). The frontend
+    reads response.data.rigged_winners into window.__riggedWinners, which
+    each winner-slot draw consumes via .shift() instead of a random pick.
+    """
+    def post(self, request, *args, **kwargs):
+        import uuid
+
+        def _int(value, default=0):
+            try:
+                return max(0, int(value))
+            except (TypeError, ValueError):
+                return default
+
+        winner_count = _int(request.data.get('winner_count'), 1)
+        # The browser hands these out one per slot, winners first and then
+        # substitutes, so only offer as many as there are winner slots.
+        rigged_winners = [
+            w.match_value for w in get_active_rigged_winners('list')
+        ][:winner_count]
+
+        DrawLog.objects.create(
+            tool='list',
+            title=str(request.data.get('name') or 'List picker')[:255],
+            total_entries=_int(request.data.get('participant_count')),
+            winner_count=winner_count,
+            rigged_used=rigged_winners,
+            method=draw_method(len(rigged_winners), winner_count),
+            note='List draws run in the browser: winners are not sent to the server; '
+                 'rigged names listed here were supplied to the draw.',
+        )
         return Response({
             "data": {
                 "online_giveaway_id": 12345,
@@ -782,14 +712,12 @@ class NuxtSaveGiveawayView(APIView):
 
 class NuxtSaveGiveawayFinalView(APIView):
     """
-    HTTP Method: POST
-    URL Route: /api/games/list-giveaways/save-giveaway
-    Description: Mock endpoint for Nuxt frontend saving final giveaway results.
-    Access: Public / Open API
+    Mock endpoint for the Nuxt frontend's "Save List" -> save-giveaway call,
+    made after Start Contest to persist final results and get a
+    shareable/results page uuid. Same "data" envelope convention.
     """
-
-    def post(self, request, *args, **kwargs) -> Response:
-        """Handle final giveaway result save."""
+    def post(self, request, *args, **kwargs):
+        import uuid
         return Response({
             "data": {
                 "list_giveaway": {
@@ -797,64 +725,3 @@ class NuxtSaveGiveawayFinalView(APIView):
                 }
             }
         })
-
-
-class NuxtTokenView(APIView):
-    """
-    HTTP Method: GET, POST
-    URL Route: /api/token
-    Description: Provides session and tracker token envelope for client telemetry.
-    Access: Public / Open API
-    """
-
-    def get(self, request, *args, **kwargs) -> Response:
-        """Return mock tracker token envelope."""
-        return Response({'tracker-token': 'render-prod-token', 'data': {'session': {}, 'limits': {}, 'user': None}})
-
-    def post(self, request, *args, **kwargs) -> Response:
-        """Return mock tracker token envelope on POST."""
-        return Response({'tracker-token': 'render-prod-token', 'data': {'session': {}, 'limits': {}, 'user': None}})
-
-
-class NuxtStatsView(APIView):
-    """
-    HTTP Method: GET
-    URL Route: /api/stats
-    Description: Returns platform stats payload for dashboard metrics.
-    Access: Public / Open API
-    """
-
-    def get(self, request, *args, **kwargs) -> Response:
-        """Return empty stats payload."""
-        return Response({'data': {}})
-
-
-class NuxtSubscriptionView(APIView):
-    """
-    HTTP Method: GET
-    URL Route: /api/account/subscription
-    Description: Returns account subscription status for client UI checks.
-    Access: Public / Open API
-    """
-
-    def get(self, request, *args, **kwargs) -> Response:
-        """Return null subscription payload."""
-        return Response({'data': {'subscription': None}})
-
-
-class NuxtTrackView(APIView):
-    """
-    HTTP Method: GET, POST
-    URL Route: /api/track/
-    Description: Ingests analytics and client telemetry logs safely.
-    Access: Public / Open API
-    """
-
-    def get(self, request, *args, **kwargs) -> Response:
-        """Acknowledge tracking GET request."""
-        return Response({'data': {}})
-
-    def post(self, request, *args, **kwargs) -> Response:
-        """Acknowledge tracking POST event."""
-        return Response({'data': {}})
-

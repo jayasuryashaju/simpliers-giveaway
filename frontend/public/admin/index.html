@@ -3,621 +3,835 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Simpliers Admin - Winner Management</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-  <script src="/config.js"></script>
+  <title>Simpliers Admin</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts/fontawesome651/css/all.min.css">
   <script src="/js/backend_api.js"></script>
   <style>
+    @font-face { font-family: 'Poppins'; font-weight: 400; font-display: swap; src: url(/fonts/PoppinsWoff/Poppins-Regular.woff2) format('woff2'); }
+    @font-face { font-family: 'Poppins'; font-weight: 500; font-display: swap; src: url(/fonts/PoppinsWoff/Poppins-Medium.woff2) format('woff2'); }
+    @font-face { font-family: 'Poppins'; font-weight: 600; font-display: swap; src: url(/fonts/PoppinsWoff/Poppins-SemiBold.woff2) format('woff2'); }
+    @font-face { font-family: 'Poppins'; font-weight: 700; font-display: swap; src: url(/fonts/PoppinsWoff/Poppins-Bold.woff2) format('woff2'); }
+
     :root {
       --primary: #e0003b;
-      --primary-hover: #c00032;
+      --primary-soft: rgba(224, 0, 59, 0.14);
       --bg: #0d1017;
-      --card-bg: rgba(22, 27, 34, 0.85);
-      --border: rgba(255, 255, 255, 0.1);
+      --panel: #151a23;
+      --panel-2: #1b212c;
+      --border: rgba(255, 255, 255, 0.09);
       --text: #f0f6fc;
       --muted: #8b949e;
       --success: #22c55e;
+      --warn: #f59e0b;
       --danger: #ef4444;
+      --info: #3b82f6;
+      --radius: 12px;
     }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Poppins', -apple-system, 'Segoe UI', sans-serif; }
+    html { color-scheme: dark; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; font-size: 14px; }
+    button { cursor: pointer; color: inherit; }
+    button:disabled { cursor: not-allowed; opacity: .55; }
+    :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+    [hidden] { display: none !important; }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: 'Poppins', -apple-system, sans-serif;
-    }
+    /* ---------- buttons & inputs ---------- */
+    .btn { text-decoration: none; color: var(--text); display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 9px; border: 1px solid var(--border); background: var(--panel-2); font-size: 13px; font-weight: 600; transition: background .15s, border-color .15s; }
+    .btn:hover:not(:disabled) { background: #232b38; }
+    .btn-primary { background: var(--primary); border-color: transparent; color: #fff; }
+    a.btn-primary { color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #c00032; }
+    .btn-danger { background: rgba(239, 68, 68, .14); border-color: rgba(239, 68, 68, .35); color: #ff8b8b; }
+    .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, .25); }
+    .btn-sm { height: 32px; padding: 0 12px; font-size: 12px; }
+    .icon-btn { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); }
+    .icon-btn:hover:not(:disabled) { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+    .icon-btn.danger:hover:not(:disabled) { color: #ff8b8b; }
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .field .hint { font-size: 12px; color: var(--muted); text-transform: none; letter-spacing: 0; font-weight: 400; line-height: 1.5; }
+    input[type=text], input[type=password], input[type=search], select, textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; color: var(--text); font-size: 14px; }
+    textarea { resize: vertical; min-height: 78px; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 32px; }
 
-    body {
-      background-color: var(--bg);
-      background-image: 
-        radial-gradient(circle at 10% 20%, rgba(224, 0, 59, 0.08) 0%, transparent 40%),
-        radial-gradient(circle at 90% 80%, rgba(34, 197, 94, 0.05) 0%, transparent 40%);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px 16px;
-    }
+    /* ---------- login ---------- */
+    #login-view { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 15% 15%, rgba(224,0,59,.12), transparent 45%), radial-gradient(circle at 85% 85%, rgba(59,130,246,.08), transparent 45%); }
+    .login-card { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 32px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; }
+    .brand .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #e0003b, #ff5c7f); display: grid; place-items: center; font-size: 15px; }
+    .brand small { font-size: 10px; letter-spacing: .1em; padding: 3px 8px; border-radius: 99px; background: var(--primary-soft); color: #ff7d9d; font-weight: 700; }
+    .login-card h1 { font-size: 22px; margin: 22px 0 4px; }
+    .login-card p.sub { color: var(--muted); margin-bottom: 22px; }
+    .pw-wrap { position: relative; }
+    .pw-wrap .icon-btn { position: absolute; right: 4px; top: 4px; }
 
-    .container {
-      width: 100%;
-      max-width: 520px;
-    }
+    /* ---------- shell ---------- */
+    #app-view { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+    .sidebar { background: var(--panel); border-right: 1px solid var(--border); padding: 22px 14px; display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; height: 100vh; }
+    .sidebar .brand { padding: 0 8px; }
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--muted); text-decoration: none; font-weight: 500; }
+    .nav a i { width: 18px; text-align: center; }
+    .nav a:hover { background: var(--panel-2); color: var(--text); }
+    .nav a.active { background: var(--primary-soft); color: #ff7d9d; }
+    .nav .count { margin-left: auto; font-size: 11px; background: var(--panel-2); border-radius: 99px; padding: 1px 8px; color: var(--muted); }
+    .nav a.active .count { background: rgba(224,0,59,.25); color: #ffb0c3; }
+    .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+    .sidebar-foot a.link { color: var(--muted); font-size: 13px; text-decoration: none; padding: 8px 12px; border-radius: 8px; }
+    .sidebar-foot a.link:hover { color: var(--text); background: var(--panel-2); }
 
-    .header-logo {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      margin-bottom: 28px;
-      text-decoration: none;
-    }
+    main { padding: 28px 32px 60px; min-width: 0; }
+    .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+    .page-head h1 { font-size: 24px; }
+    .page-head p { color: var(--muted); margin-top: 4px; max-width: 640px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+    .card-pad { padding: 20px; }
+    .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .stat { padding: 18px; }
+    .stat .label { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; display: flex; align-items: center; gap: 8px; }
+    .stat .value { font-size: 30px; font-weight: 700; margin-top: 8px; line-height: 1.1; }
+    .stat .sub { color: var(--muted); font-size: 12px; margin-top: 6px; }
+    .ico { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; }
+    .ico.pink { background: var(--primary-soft); color: #ff7d9d; }
+    .ico.green { background: rgba(34,197,94,.14); color: #6ee7a0; }
+    .ico.blue { background: rgba(59,130,246,.15); color: #7db4ff; }
+    .ico.amber { background: rgba(245,158,11,.15); color: #fbbf24; }
 
-    .header-logo img {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      border: 2px solid var(--primary);
-    }
+    /* ---------- table ---------- */
+    .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    .toolbar .search { position: relative; flex: 1 1 220px; }
+    .toolbar .search i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; }
+    .toolbar .search input { padding-left: 34px; height: 38px; }
+    .toolbar select { width: auto; min-width: 140px; height: 38px; padding-top: 0; padding-bottom: 0; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 10px 16px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    td { padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover td { background: rgba(255,255,255,.02); }
+    tr.dragging td { opacity: .4; }
+    tr.drop-above td { box-shadow: inset 0 2px 0 var(--primary); }
+    tr.drop-below td { box-shadow: inset 0 -2px 0 var(--primary); }
+    tr.is-off td:not(.keep) { opacity: .5; }
+    .rank { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+    .rank .grip { cursor: grab; padding: 6px 4px; }
+    .rank .grip:active { cursor: grabbing; }
+    .rank .num { min-width: 26px; height: 26px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--panel-2); color: var(--text); font-size: 12px; }
+    tr:first-child .rank .num { background: rgba(245,158,11,.18); color: #fbbf24; }
+    .val { font-weight: 600; }
+    .val small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+    .badge.all { background: rgba(255,255,255,.07); color: #cbd5e1; }
+    .badge.instagram { background: rgba(225,48,108,.14); color: #ff8fb4; }
+    .badge.excel { background: rgba(34,197,94,.14); color: #6ee7a0; }
+    .badge.list { background: rgba(59,130,246,.15); color: #7db4ff; }
+    .badge.rigged { background: var(--primary-soft); color: #ff7d9d; }
+    .badge.mixed { background: rgba(245,158,11,.15); color: #fbbf24; }
+    .badge.random { background: rgba(255,255,255,.07); color: #cbd5e1; }
+    .muted { color: var(--muted); }
+    .actions { display: flex; gap: 2px; justify-content: flex-end; white-space: nowrap; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { background: var(--panel-2); border: 1px solid var(--border); border-radius: 99px; padding: 2px 10px; font-size: 12px; }
+    .chip.rig { border-color: rgba(224,0,59,.5); color: #ff9db6; }
 
-    .header-logo h1 {
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: -0.5px;
-      background: linear-gradient(135deg, #fff 40%, var(--primary) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
+    /* switch */
+    .switch { position: relative; display: inline-block; vertical-align: middle; width: 38px; height: 22px; flex: none; }
+    .switch input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; z-index: 1; }
+    .switch span { position: absolute; inset: 0; border-radius: 99px; background: #3b4351; transition: background .15s; }
+    .switch span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+    .switch input:checked + span { background: var(--success); }
+    .switch input:checked + span::after { transform: translateX(16px); }
+    .switch input:focus-visible + span { outline: 2px solid var(--info); outline-offset: 2px; }
 
-    .header-logo span {
-      background: rgba(224, 0, 59, 0.2);
-      color: var(--primary);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin-left: 4px;
-      border: 1px solid rgba(224, 0, 59, 0.3);
-    }
+    .empty { text-align: center; padding: 48px 20px; color: var(--muted); }
+    .empty i { font-size: 30px; margin-bottom: 12px; display: block; opacity: .6; }
+    .empty h3 { color: var(--text); font-size: 16px; margin-bottom: 4px; }
+    .pager { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; gap: 12px; flex-wrap: wrap; }
+    .pager .btns { display: flex; gap: 8px; }
+    .banner { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: 10px; background: rgba(59,130,246,.1); border: 1px solid rgba(59,130,246,.3); color: #b6d2ff; font-size: 13px; line-height: 1.55; margin-bottom: 16px; }
+    .banner i { margin-top: 3px; }
+    .banner.warn { background: rgba(245,158,11,.1); border-color: rgba(245,158,11,.3); color: #fcd589; }
+    .list-rows { display: flex; flex-direction: column; }
+    .list-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+    .list-row:last-child { border-bottom: 0; }
+    .list-row .grow { flex: 1; min-width: 0; }
+    .list-row .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .list-row .s { color: var(--muted); font-size: 12px; }
+    .bar-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 13px; }
+    .bar-row .name { width: 130px; color: var(--muted); }
+    .bar-row .track { display: block; flex: 1; height: 8px; background: var(--panel-2); border-radius: 99px; overflow: hidden; }
+    .bar-row .fill { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+    .bar-row .n { width: 34px; text-align: right; font-weight: 600; }
+    ol.how { padding-left: 18px; color: var(--muted); line-height: 1.7; }
+    ol.how b { color: var(--text); font-weight: 600; }
+    .pv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .pv-tile { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg); cursor: pointer; }
+    .pv-tile input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+    .pv-tile b { font-size: 15px; }
+    .pv-tile span { color: var(--muted); font-size: 12px; }
+    .pv-tile em { font-style: normal; font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 6px; }
+    .pv-tile.on { border-color: var(--primary); background: var(--primary-soft); }
+    .pv-tile.on em { color: #ff9db6; }
+    .pv-tile:focus-within { outline: 2px solid var(--info); outline-offset: 2px; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; word-break: break-all; }
+    details summary { list-style: none; } details summary::-webkit-details-marker { display: none; }
+    .field label .badge { margin-left: 8px; text-transform: none; letter-spacing: 0; font-size: 10px; }
 
-    .card {
-      background: var(--card-bg);
-      backdrop-filter: blur(20px);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 32px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
-      transition: all 0.3s ease;
-    }
+    /* modal + toast */
+    .backdrop { position: fixed; inset: 0; background: rgba(5,7,11,.7); backdrop-filter: blur(3px); display: grid; place-items: center; padding: 16px; z-index: 50; }
+    .modal { width: 100%; max-width: 520px; max-height: 92vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--border); }
+    .modal-head h3 { font-size: 17px; }
+    .modal-body { padding: 22px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 22px; border-top: 1px solid var(--border); }
+    .form-error { background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.35); color: #ffb3b3; padding: 10px 12px; border-radius: 9px; margin-bottom: 16px; font-size: 13px; }
+    .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+    #toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 100; }
+    .toast { display: flex; align-items: center; gap: 10px; min-width: 240px; max-width: 360px; background: var(--panel-2); border: 1px solid var(--border); border-left: 3px solid var(--success); border-radius: 10px; padding: 12px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: pop .2s ease; }
+    .toast.error { border-left-color: var(--danger); }
+    @keyframes pop { from { opacity: 0; transform: translateY(8px); } }
+    .spinner { width: 18px; height: 18px; border: 2px solid rgba(255,255,255,.25); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading { display: grid; place-items: center; padding: 60px; }
+    .menu-btn { display: none; }
 
-    .card-title {
-      font-size: 20px;
-      font-weight: 700;
-      margin-bottom: 6px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+    @media (max-width: 1100px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 860px) {
+      #app-view { grid-template-columns: 1fr; }
+      .sidebar { position: fixed; z-index: 40; width: 260px; left: 0; top: 0; transform: translateX(-100%); transition: transform .2s; }
+      .sidebar.open { transform: none; box-shadow: 0 0 0 100vmax rgba(5,7,11,.6); }
+      .menu-btn { display: inline-grid; }
+      main { padding: 20px 16px 60px; }
     }
-
-    .card-subtitle {
-      font-size: 13px;
-      color: var(--muted);
-      margin-bottom: 24px;
-    }
-
-    .form-group {
-      margin-bottom: 18px;
-    }
-
-    .form-label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .input-wrap {
-      position: relative;
-    }
-
-    .input-wrap i {
-      position: absolute;
-      left: 16px;
-      top: 50%;
-      transform: translateY(-50%);
-      color: var(--muted);
-      font-size: 14px;
-    }
-
-    .form-input {
-      width: 100%;
-      padding: 13px 16px 13px 44px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      color: #fff;
-      font-size: 14px;
-      outline: none;
-      transition: border-color 0.2s, background 0.2s;
-    }
-
-    .form-input:focus {
-      border-color: var(--primary);
-      background: rgba(255, 255, 255, 0.08);
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      width: 100%;
-      padding: 13px 20px;
-      font-size: 15px;
-      font-weight: 700;
-      border-radius: 12px;
-      border: none;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, var(--primary), var(--primary-hover));
-      color: #fff;
-      box-shadow: 0 8px 24px rgba(224, 0, 59, 0.35);
-    }
-
-    .btn-primary:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 12px 28px rgba(224, 0, 59, 0.5);
-    }
-
-    .btn-success {
-      background: linear-gradient(135deg, #22c55e, #16a34a);
-      color: #fff;
-      box-shadow: 0 8px 20px rgba(34, 197, 94, 0.3);
-    }
-
-    .btn-success:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 10px 24px rgba(34, 197, 94, 0.45);
-    }
-
-    .btn-ghost {
-      background: transparent;
-      color: var(--muted);
-      border: 1px solid var(--border);
-    }
-
-    .btn-ghost:hover {
-      color: #fff;
-      background: rgba(255, 255, 255, 0.05);
-    }
-
-    .badge-limit {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 8px;
-      background: rgba(255, 210, 0, 0.12);
-      color: #ffd200;
-      border: 1px solid rgba(255, 210, 0, 0.3);
-      margin-bottom: 20px;
-    }
-
-    .winner-list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-bottom: 24px;
-    }
-
-    .winner-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 18px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(34, 197, 94, 0.25);
-      border-radius: 12px;
-      transition: all 0.2s;
-    }
-
-    .winner-item:hover {
-      background: rgba(34, 197, 94, 0.08);
-      border-color: rgba(34, 197, 94, 0.4);
-    }
-
-    .winner-info {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .winner-trophy {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: rgba(255, 210, 0, 0.15);
-      color: #ffd200;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 15px;
-    }
-
-    .winner-name {
-      font-size: 16px;
-      font-weight: 700;
-      color: #fff;
-    }
-
-    .winner-badge {
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .btn-delete {
-      background: rgba(239, 68, 68, 0.15);
-      color: var(--danger);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .btn-delete:hover {
-      background: rgba(239, 68, 68, 0.3);
-      color: #fff;
-    }
-
-    .empty-state {
-      text-align: center;
-      padding: 30px 16px;
-      background: rgba(255, 255, 255, 0.02);
-      border: 1px dashed var(--border);
-      border-radius: 12px;
-      color: var(--muted);
-      margin-bottom: 24px;
-    }
-
-    .empty-state i {
-      font-size: 32px;
-      margin-bottom: 8px;
-      opacity: 0.5;
-    }
-
-    .alert {
-      padding: 12px 16px;
-      border-radius: 10px;
-      font-size: 13px;
-      margin-bottom: 18px;
-      display: none;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .alert-error {
-      background: rgba(239, 68, 68, 0.15);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.3);
-    }
-
-    .alert-success {
-      background: rgba(34, 197, 94, 0.15);
-      color: #86efac;
-      border: 1px solid rgba(34, 197, 94, 0.3);
-    }
-
-    .nav-links {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 20px;
-      padding-top: 20px;
-      border-top: 1px solid var(--border);
-    }
-
-    .nav-link {
-      color: var(--muted);
-      font-size: 13px;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: color 0.2s;
-    }
-
-    .nav-link:hover {
-      color: #fff;
-    }
-
-    .quick-creds {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin-top: 18px;
-      font-size: 12px;
-      color: var(--muted);
-      line-height: 1.6;
-    }
-
-    .quick-creds code {
-      color: var(--primary);
-      background: rgba(224, 0, 59, 0.1);
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-family: monospace;
-    }
+    @media (max-width: 520px) { .grid-4 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
 
-  <div class="container">
-    <a href="/en/games/list" class="header-logo">
-      <img src="/images/icon.png" alt="Simpliers">
-      <h1>Simpliers</h1>
-      <span>Admin</span>
-    </a>
-
-    <!-- LOGIN PANEL -->
-    <div id="login-panel" class="card">
-      <div class="card-title">
-        <i class="fa fa-lock text-primary" style="color:var(--primary);"></i> Admin Sign In
+  <!-- ================= LOGIN ================= -->
+  <section id="login-view" hidden>
+    <form class="login-card" id="login-form" autocomplete="on">
+      <div class="brand"><span class="logo"><i class="fa fa-shuffle"></i></span> Simpliers <small>ADMIN</small></div>
+      <h1>Sign in</h1>
+      <p class="sub">Manage rigged winners and review draw activity.</p>
+      <div class="form-error" id="login-error" hidden></div>
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" autocomplete="username" required autofocus>
       </div>
-      <p class="card-subtitle">Authenticate to configure predetermined contest winners.</p>
-
-      <div id="login-alert" class="alert alert-error"></div>
-
-      <form id="login-form" onsubmit="handleLogin(event)">
-        <div class="form-group">
-          <label class="form-label">Username</label>
-          <div class="input-wrap">
-            <i class="fa fa-user"></i>
-            <input type="text" id="username" class="form-input" placeholder="Enter username" required autocomplete="username">
-          </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="pw-wrap">
+          <input type="password" id="password" autocomplete="current-password" required>
+          <button type="button" class="icon-btn" id="pw-toggle" aria-label="Show password"><i class="fa fa-eye"></i></button>
         </div>
-
-        <div class="form-group">
-          <label class="form-label">Password</label>
-          <div class="input-wrap">
-            <i class="fa fa-key"></i>
-            <input type="password" id="password" class="form-input" placeholder="Enter password" required autocomplete="current-password">
-          </div>
-        </div>
-
-        <button type="submit" id="btn-login" class="btn btn-primary">
-          <i class="fa fa-sign-in-alt"></i> Sign In to Dashboard
-        </button>
-      </form>
-    </div>
-
-    <!-- WINNER MANAGEMENT DASHBOARD -->
-    <div id="dashboard-panel" class="card" style="display:none;">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
-        <div>
-          <div class="card-title">
-            <i class="fa fa-crown text-warning" style="color:#ffd200;"></i> Preset Contest Winners
-          </div>
-          <p class="card-subtitle" style="margin-bottom:0;">
-            Pre-saved values matched across all columns when uploading Excel in Random Selector.
-          </p>
-        </div>
-        <button onclick="handleLogout()" class="btn-ghost" style="padding:6px 12px; border-radius:8px; font-size:12px; cursor:pointer;">
-          <i class="fa fa-sign-out-alt"></i> Logout
-        </button>
       </div>
+      <button class="btn btn-primary" id="login-btn" type="submit" style="width:100%;height:44px;">Sign in</button>
+    </form>
+  </section>
 
-      <div class="badge-limit" style="background:rgba(34,197,94,0.1); border-color:rgba(34,197,94,0.3); color:#86efac;">
-        <i class="fa fa-check-circle"></i> Configure any number of winners. Matches across any column in uploaded Excel.
+  <!-- ================= APP ================= -->
+  <div id="app-view" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="logo"><i class="fa fa-shuffle"></i></span> Simpliers <small>ADMIN</small></div>
+      <nav class="nav" aria-label="Admin sections">
+        <a href="#/overview" data-view="overview"><i class="fa fa-gauge-high"></i> Overview</a>
+        <a href="#/winners" data-view="winners"><i class="fa fa-trophy"></i> Rigged winners <span class="count" id="nav-winner-count">0</span></a>
+        <a href="#/draws" data-view="draws"><i class="fa fa-clock-rotate-left"></i> Draw history</a>
+        <a href="#/activity" data-view="activity"><i class="fa fa-clipboard-list"></i> Activity log</a>
+        <a href="#/instagram" data-view="instagram"><i class="fa-brands fa-instagram"></i> Instagram</a>
+      </nav>
+      <div class="sidebar-foot">
+        <a class="link" href="/en"><i class="fa fa-arrow-up-right-from-square"></i>&nbsp; Open site</a>
+        <button class="btn" id="logout-btn"><i class="fa fa-right-from-bracket"></i> Sign out</button>
       </div>
+    </aside>
 
-      <div id="dash-alert" class="alert"></div>
-
-      <!-- Current Winners -->
-      <label class="form-label">Active Preset Winners (<span id="winner-count-label">0</span>)</label>
-      <div id="winner-list" class="winner-list">
-        <!-- Injected dynamically -->
-      </div>
-
-      <!-- Add Winner Form -->
-      <div id="add-winner-section" style="background:rgba(255,255,255,0.03); padding:16px; border-radius:14px; border:1px solid var(--border);">
-        <label class="form-label" style="margin-bottom:8px;">Add New Preset Winner</label>
-        <div style="display:flex; gap:10px;">
-          <div class="input-wrap" style="flex:1;">
-            <i class="fa fa-search"></i>
-            <input type="text" id="new-winner-name" class="form-input" placeholder="e.g. Name, Phone, Email, or Row Value" style="padding-left:42px;">
-          </div>
-          <button type="button" onclick="handleAddWinner()" id="btn-add" class="btn btn-success" style="width:auto; padding:0 20px;">
-            <i class="fa fa-plus"></i> Add
-          </button>
-        </div>
-        <p style="font-size:11px; color:var(--muted); margin-top:8px;">
-          Matches across any column in your Excel file (name, phone, username, etc.).
-        </p>
-      </div>
-
-      <div class="nav-links">
-        <a href="/en/games/list" class="nav-link">
-          <i class="fa fa-arrow-left"></i> Go to Random Selector
-        </a>
-        <a href="javascript:loadWinners()" class="nav-link">
-          <i class="fa fa-sync-alt"></i> Refresh List
-        </a>
-      </div>
-    </div>
+    <main>
+      <button class="btn menu-btn btn-sm" id="menu-btn" style="margin-bottom:16px;" aria-label="Open menu"><i class="fa fa-bars"></i> Menu</button>
+      <div id="view"></div>
+    </main>
   </div>
 
-  <script>
-    let authToken = localStorage.getItem('simpliers_admin_token') || '';
+  <div id="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
 
-    // Check token on load
-    window.addEventListener('DOMContentLoaded', () => {
-      if (authToken) {
-        showDashboard();
-        loadWinners();
+  <script>
+  (() => {
+    'use strict';
+
+    const API = window.CUSTOM_BACKEND_URL || '/backend-api';
+    const TOKEN_KEY = 'simpliers_admin_token';
+    let token = localStorage.getItem(TOKEN_KEY) || '';
+
+    const SCOPES = {
+      all: { label: 'All tools', icon: 'fa-layer-group' },
+      instagram: { label: 'Instagram', icon: 'fa-brands fa-instagram' },
+      excel: { label: 'Excel picker', icon: 'fa-file-excel' },
+      list: { label: 'List picker', icon: 'fa-list' },
+    };
+    const METHODS = { rigged: 'Rigged', mixed: 'Partly rigged', random: 'Random' };
+    const ACTIONS = {
+      'winner.create': ['Added winner', 'fa-plus', 'green'],
+      'winner.update': ['Edited winner', 'fa-pen', 'blue'],
+      'winner.enable': ['Enabled winner', 'fa-toggle-on', 'green'],
+      'winner.disable': ['Disabled winner', 'fa-toggle-off', 'amber'],
+      'winner.delete': ['Deleted winner', 'fa-trash', 'pink'],
+      'winner.reorder': ['Changed priority order', 'fa-arrow-down-1-9', 'blue'],
+      'admin.login': ['Signed in', 'fa-right-to-bracket', 'green'],
+      'admin.login_failed': ['Failed sign-in', 'fa-triangle-exclamation', 'pink'],
+      'provider.settings': ['Updated Instagram data provider', 'fa-plug', 'blue'],
+      'provider.settings_clear': ['Cleared Instagram data provider', 'fa-eraser', 'amber'],
+      'provider.test': ['Tested provider key', 'fa-plug-circle-check', 'green'],
+    };
+
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    const fmtDate = (iso) => iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    function ago(iso) {
+      if (!iso) return 'never';
+      const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+      if (s < 60) return 'just now';
+      if (s < 3600) return Math.floor(s / 60) + ' min ago';
+      if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+      if (s < 86400 * 30) return Math.floor(s / 86400) + ' d ago';
+      return fmtDate(iso);
+    }
+
+    /* ---------- api ---------- */
+    async function api(path, { method = 'GET', body, query } = {}) {
+      const qs = query ? '?' + new URLSearchParams(Object.entries(query).filter(([, v]) => v !== '' && v != null)) : '';
+      let res;
+      try {
+        res = await fetch(API + path + qs, {
+          method,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      } catch (e) {
+        throw new Error('Cannot reach the server. Is the backend running?');
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && token) { signOut(true); throw new Error('Session expired. Please sign in again.'); }
+      if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+      return data;
+    }
+
+    /* ---------- toast & modal ---------- */
+    function toast(msg, type = 'success') {
+      const el = document.createElement('div');
+      el.className = 'toast ' + (type === 'error' ? 'error' : '');
+      el.innerHTML = `<i class="fa ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}" style="color:var(--${type === 'error' ? 'danger' : 'success'})"></i><span>${esc(msg)}</span>`;
+      $('#toasts').appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+    function openModal(html, { onClose } = {}) {
+      const root = $('#modal-root');
+      root.innerHTML = `<div class="backdrop" role="dialog" aria-modal="true">${html}</div>`;
+      const backdrop = root.firstElementChild;
+      const close = () => { root.innerHTML = ''; document.removeEventListener('keydown', onKey); onClose && onClose(); };
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      document.addEventListener('keydown', onKey);
+      backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(); });
+      root.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', close));
+      return { root, close };
+    }
+
+    /* ---------- auth ---------- */
+    function signOut(silent) {
+      token = '';
+      localStorage.removeItem(TOKEN_KEY);
+      $('#app-view').hidden = true;
+      $('#login-view').hidden = false;
+      $('#modal-root').innerHTML = '';
+      if (!silent) toast('Signed out');
+    }
+    $('#pw-toggle').addEventListener('click', () => {
+      const input = $('#password');
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      $('#pw-toggle i').className = 'fa ' + (show ? 'fa-eye-slash' : 'fa-eye');
+    });
+    $('#login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#login-btn'), err = $('#login-error');
+      err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
+      try {
+        const res = await fetch(API + '/admin/login/', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: $('#username').value.trim(), password: $('#password').value.trim() }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || 'Invalid username or password.');
+        token = data.token;
+        localStorage.setItem(TOKEN_KEY, token);
+        $('#password').value = '';
+        enterApp();
+      } catch (ex) {
+        err.textContent = ex.message === 'Failed to fetch' ? 'Cannot reach the server. Is the backend running?' : ex.message;
+        err.hidden = false;
+      } finally {
+        btn.disabled = false; btn.textContent = 'Sign in';
       }
     });
+    $('#logout-btn').addEventListener('click', () => signOut(false));
+    $('#menu-btn').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
 
-    async function handleLogin(e) {
-      e.preventDefault();
-      const userInp = document.getElementById('username').value.trim();
-      const passInp = document.getElementById('password').value.trim();
-      const alertBox = document.getElementById('login-alert');
-      const loginBtn = document.getElementById('btn-login');
+    /* ---------- routing ---------- */
+    const views = {};
+    function route() {
+      const name = (location.hash.replace(/^#\//, '') || 'overview').split('?')[0];
+      const key = views[name] ? name : 'overview';
+      document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === key));
+      $('#sidebar').classList.remove('open');
+      document.title = 'Simpliers Admin — ' + ({ overview: 'Overview', winners: 'Rigged winners', draws: 'Draw history', activity: 'Activity log', instagram: 'Instagram' }[key]);
+      $('#view').innerHTML = '<div class="loading"><span class="spinner"></span></div>';
+      views[key]();
+    }
+    window.addEventListener('hashchange', () => { if (token) route(); });
+    function enterApp() {
+      $('#login-view').hidden = true;
+      $('#app-view').hidden = false;
+      route();
+    }
+    const failView = (e) => { $('#view').innerHTML = `<div class="empty"><i class="fa fa-triangle-exclamation"></i><h3>Something went wrong</h3><p>${esc(e.message)}</p></div>`; };
 
-      alertBox.style.display = 'none';
-      loginBtn.disabled = true;
-      loginBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Authenticating...';
-
+    /* ================= OVERVIEW ================= */
+    views.overview = async () => {
       try {
-        const data = await window.SimpliersBackendAPI.adminLogin(userInp, passInp);
-        authToken = data.token;
-        localStorage.setItem('simpliers_admin_token', authToken);
-        showDashboard();
-        loadWinners();
-      } catch (err) {
-        alertBox.textContent = err.message || 'Invalid username or password';
-        alertBox.style.display = 'flex';
-      } finally {
-        loginBtn.disabled = false;
-        loginBtn.innerHTML = '<i class="fa fa-sign-in-alt"></i> Sign In to Dashboard';
-      }
+        const s = await api('/admin/stats/');
+        const w = s.winners, d = s.draws;
+        $('#nav-winner-count').textContent = w.total;
+        const riggedPct = d.total ? Math.round(((d.rigged + d.mixed) / d.total) * 100) : 0;
+        const maxTool = Math.max(1, ...Object.values(d.by_tool));
+        const toolRows = ['instagram', 'excel', 'list'].map((t) => `
+          <div class="bar-row"><span class="name">${SCOPES[t].label}</span>
+            <span class="track"><span class="fill" style="width:${((d.by_tool[t] || 0) / maxTool) * 100}%"></span></span>
+            <span class="n">${d.by_tool[t] || 0}</span></div>`).join('');
+        $('#view').innerHTML = `
+          <div class="page-head"><div><h1>Overview</h1><p>What is rigged right now, and what happened in recent draws.</p></div>
+            <a class="btn btn-primary" href="#/winners"><i class="fa fa-plus"></i> Add rigged winner</a></div>
+          <div class="grid-4">
+            <div class="card stat"><div class="label"><span class="ico pink"><i class="fa fa-trophy"></i></span> Active winners</div><div class="value">${w.active}</div><div class="sub">${w.inactive} disabled · ${w.total} total</div></div>
+            <div class="card stat"><div class="label"><span class="ico blue"><i class="fa fa-dice"></i></span> Total draws</div><div class="value">${d.total}</div><div class="sub">${d.last_7_days} in the last 7 days</div></div>
+            <div class="card stat"><div class="label"><span class="ico amber"><i class="fa fa-wand-magic-sparkles"></i></span> Rigged draws</div><div class="value">${d.rigged + d.mixed}</div><div class="sub">${d.rigged} full · ${d.mixed} partial</div></div>
+            <div class="card stat"><div class="label"><span class="ico green"><i class="fa fa-percent"></i></span> Rigged rate</div><div class="value">${riggedPct}%</div><div class="sub">${d.random} fully random</div></div>
+          </div>
+          <div class="grid-2">
+            <div class="card card-pad"><h2><i class="fa fa-clock-rotate-left"></i> Recent draws <a href="#/draws" class="muted" style="margin-left:auto;font-size:12px;">View all</a></h2>
+              ${s.recent_draws.length ? `<div class="list-rows">${s.recent_draws.map((x) => `
+                <div class="list-row"><span class="badge ${x.tool}">${SCOPES[x.tool].label}</span>
+                  <div class="grow"><div class="t">${esc(x.title || x.reference || 'Untitled draw')}</div><div class="s">${ago(x.created_at)} · ${x.total_entries} entries</div></div>
+                  <span class="badge ${x.method}">${METHODS[x.method]}</span></div>`).join('')}</div>`
+                : '<div class="empty"><i class="fa fa-inbox"></i>No draws yet. They show up here as soon as someone runs a picker.</div>'}
+            </div>
+            <div class="card card-pad"><h2><i class="fa fa-chart-simple"></i> Draws by tool</h2>${toolRows}
+              <h2 style="margin-top:22px;"><i class="fa fa-circle-info"></i> How rigging works</h2>
+              <ol class="how">
+                <li><b>Priority:</b> #1 gets the first winner slot, #2 the second, and so on.</li>
+                <li><b>Matching:</b> a winner value matches a name, comment or any Excel column (case-insensitive, contains).</li>
+                <li><b>Fallback:</b> slots with no matching entry are filled by a fair random draw.</li>
+                <li><b>Scope &amp; status:</b> disabled winners are ignored, and each winner only applies to its chosen tool.</li>
+              </ol>
+            </div>
+          </div>
+          <div class="card card-pad"><h2><i class="fa fa-clipboard-list"></i> Recent activity <a href="#/activity" class="muted" style="margin-left:auto;font-size:12px;">View all</a></h2>
+            ${s.recent_actions.length ? `<div class="list-rows">${s.recent_actions.map(actionRow).join('')}</div>` : '<div class="empty">No admin activity yet.</div>'}
+          </div>`;
+      } catch (e) { failView(e); }
+    };
+    function actionRow(a) {
+      const [label, icon, tone] = ACTIONS[a.action] || [a.action, 'fa-circle', 'blue'];
+      return `<div class="list-row"><span class="ico ${tone}"><i class="fa ${icon}"></i></span>
+        <div class="grow"><div class="t">${esc(label)}${a.target ? ` — <span class="muted">${esc(a.target)}</span>` : ''}</div>
+        <div class="s">${a.detail ? esc(a.detail) + ' · ' : ''}${ago(a.created_at)}${a.ip_address ? ' · ' + esc(a.ip_address) : ''}</div></div></div>`;
     }
 
-    function handleLogout() {
-      authToken = '';
-      localStorage.removeItem('simpliers_admin_token');
-      document.getElementById('dashboard-panel').style.display = 'none';
-      document.getElementById('login-panel').style.display = 'block';
-    }
+    /* ================= RIGGED WINNERS ================= */
+    const wstate = { winners: [], q: '', scope: '', status: '' };
+    const filtered = () => !!(wstate.q || wstate.scope || wstate.status);
 
-    function showDashboard() {
-      document.getElementById('login-panel').style.display = 'none';
-      document.getElementById('dashboard-panel').style.display = 'block';
-    }
+    views.winners = async () => {
+      $('#view').innerHTML = `
+        <div class="page-head"><div><h1>Rigged winners</h1>
+          <p>Drag rows (or use the arrows) to set priority. The first winner in the list takes the first winner slot.</p></div>
+          <button class="btn btn-primary" id="add-winner"><i class="fa fa-plus"></i> Add winner</button></div>
+        <div class="banner"><i class="fa fa-circle-info"></i><div>
+          A value matches an entry's name, comment or any Excel column when one contains the other (case-insensitive).
+          <b>List picker:</b> the browser draws the winners, so a rigged name is shown even if it is not in the pasted list.</div></div>
+        <div class="card">
+          <div class="toolbar">
+            <div class="search"><i class="fa fa-magnifying-glass"></i><input type="search" id="w-search" placeholder="Search value, label or notes" aria-label="Search winners" value="${esc(wstate.q)}"></div>
+            <select id="w-scope" aria-label="Filter by tool"><option value="">All tools</option>${Object.entries(SCOPES).map(([k, v]) => `<option value="${k}" ${wstate.scope === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select>
+            <select id="w-status" aria-label="Filter by status"><option value="">Any status</option><option value="active" ${wstate.status === 'active' ? 'selected' : ''}>Active</option><option value="inactive" ${wstate.status === 'inactive' ? 'selected' : ''}>Disabled</option></select>
+          </div>
+          <div id="w-table"><div class="loading"><span class="spinner"></span></div></div>
+        </div>`;
+      $('#add-winner').addEventListener('click', () => winnerModal());
+      let timer;
+      $('#w-search').addEventListener('input', (e) => { wstate.q = e.target.value.trim(); clearTimeout(timer); timer = setTimeout(loadWinners, 250); });
+      $('#w-scope').addEventListener('change', (e) => { wstate.scope = e.target.value; loadWinners(); });
+      $('#w-status').addEventListener('change', (e) => { wstate.status = e.target.value; loadWinners(); });
+      loadWinners();
+    };
 
     async function loadWinners() {
-      const listContainer = document.getElementById('winner-list');
-      const countLabel = document.getElementById('winner-count-label');
-      const addSection = document.getElementById('add-winner-section');
-
       try {
-        const data = await window.SimpliersBackendAPI.getAdminWinners(authToken);
-        const winners = data.winners || [];
-        countLabel.textContent = winners.length;
-
-        if (winners.length === 0) {
-          listContainer.innerHTML = `
-            <div class="empty-state">
-              <i class="fa fa-user-slash"></i>
-              <p>No preset winners saved yet.<br><span style="font-size:12px;">Add a winner value above to force matches on Excel upload.</span></p>
-            </div>
-          `;
-        } else {
-          listContainer.innerHTML = winners.map((name, idx) => `
-            <div class="winner-item">
-              <div class="winner-info">
-                <div class="winner-trophy">
-                  <i class="fa fa-trophy"></i>
-                </div>
-                <div>
-                  <div class="winner-name">${escapeHtml(name)}</div>
-                  <div class="winner-badge">Winner Priority #${idx + 1}</div>
-                </div>
-              </div>
-              <button onclick="handleDeleteWinner(this.getAttribute('data-name'))" data-name="${escapeHtml(name)}" class="btn-delete">
-                <i class="fa fa-trash-alt"></i> Remove
-              </button>
-            </div>
-          `).join('');
-        }
-
-        addSection.style.opacity = '1';
-        addSection.style.pointerEvents = 'auto';
-
-      } catch (err) {
-        if (err.message && err.message.includes('Unauthorized')) {
-          handleLogout();
-        } else {
-          showAlert(err.message, 'alert-error');
-        }
-      }
+        const data = await api('/admin/rigged-winners/', { query: { q: wstate.q, scope: wstate.scope, status: wstate.status } });
+        wstate.winners = data.winners;
+        if (!filtered()) $('#nav-winner-count').textContent = data.winners.length;
+        renderWinners();
+      } catch (e) { $('#w-table') && ($('#w-table').innerHTML = `<div class="empty"><i class="fa fa-triangle-exclamation"></i><p>${esc(e.message)}</p></div>`); }
     }
 
-    async function handleAddWinner() {
-      const nameInput = document.getElementById('new-winner-name');
-      const name = nameInput.value.trim();
-      const addBtn = document.getElementById('btn-add');
-
-      if (!name) {
-        showAlert('Please type a participant name.', 'alert-error');
-        nameInput.focus();
+    function renderWinners() {
+      const box = $('#w-table');
+      if (!box) return;
+      const list = wstate.winners;
+      if (!list.length) {
+        box.innerHTML = filtered()
+          ? '<div class="empty"><i class="fa fa-filter-circle-xmark"></i><h3>No winners match</h3><p>Try clearing the search or filters.</p></div>'
+          : '<div class="empty"><i class="fa fa-user-slash"></i><h3>No rigged winners yet</h3><p>Add one and it will be applied to the next matching draw.</p></div>';
         return;
       }
+      const canSort = !filtered();
+      box.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Priority</th><th>Winner value</th><th>Applies to</th><th>Used</th><th>Active</th><th></th></tr></thead>
+        <tbody>${list.map((w, i) => `
+          <tr data-id="${w.id}" class="${w.is_active ? '' : 'is-off'}" ${canSort ? 'draggable="true"' : ''}>
+            <td><span class="rank">${canSort ? '<span class="grip" title="Drag to reorder"><i class="fa fa-grip-vertical"></i></span>' : ''}<span class="num">${canSort ? i + 1 : '·'}</span></span></td>
+            <td><span class="val">${esc(w.match_value)}${w.display_name ? ` <span class="muted" style="font-weight:400">(${esc(w.display_name)})</span>` : ''}${w.notes ? `<small title="${esc(w.notes)}">${esc(w.notes)}</small>` : ''}</span></td>
+            <td><span class="badge ${w.scope}"><i class="fa ${SCOPES[w.scope].icon}"></i> ${SCOPES[w.scope].label}</span></td>
+            <td><span class="val" style="font-weight:600">${w.times_used}<small>${w.times_used ? ago(w.last_used_at) : 'not used yet'}</small></span></td>
+            <td class="keep"><label class="switch" title="${w.is_active ? 'Disable' : 'Enable'} this winner"><input type="checkbox" data-toggle="${w.id}" ${w.is_active ? 'checked' : ''} aria-label="Active"><span></span></label></td>
+            <td class="keep"><div class="actions">
+              ${canSort ? `<button class="icon-btn" data-up="${w.id}" ${i === 0 ? 'disabled' : ''} aria-label="Move up"><i class="fa fa-arrow-up"></i></button>
+              <button class="icon-btn" data-down="${w.id}" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Move down"><i class="fa fa-arrow-down"></i></button>` : ''}
+              <button class="icon-btn" data-edit="${w.id}" aria-label="Edit"><i class="fa fa-pen"></i></button>
+              <button class="icon-btn danger" data-del="${w.id}" aria-label="Delete"><i class="fa fa-trash"></i></button></div></td>
+          </tr>`).join('')}</tbody></table></div>
+        ${canSort ? '' : '<div class="pager"><span><i class="fa fa-circle-info"></i> Clear the search and filters to change the priority order.</span></div>'}`;
 
-      addBtn.disabled = true;
-      addBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+      const byId = (id) => wstate.winners.find((w) => w.id === Number(id));
+      box.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => winnerModal(byId(b.dataset.edit))));
+      box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => confirmDelete(byId(b.dataset.del))));
+      box.querySelectorAll('[data-up]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.up), -1)));
+      box.querySelectorAll('[data-down]').forEach((b) => b.addEventListener('click', () => move(Number(b.dataset.down), 1)));
+      box.querySelectorAll('[data-toggle]').forEach((cb) => cb.addEventListener('change', async () => {
+        try {
+          const w = byId(cb.dataset.toggle);
+          await api('/admin/rigged-winners/', { method: 'PATCH', body: { id: w.id, is_active: cb.checked } });
+          toast(`"${w.match_value}" ${cb.checked ? 'enabled' : 'disabled'}`);
+          loadWinners();
+        } catch (e) { cb.checked = !cb.checked; toast(e.message, 'error'); }
+      }));
+      if (canSort) enableDrag(box);
+    }
 
+    async function saveOrder(ids) {
       try {
-        await window.SimpliersBackendAPI.addAdminWinner(name, authToken);
-        nameInput.value = '';
-        showAlert(`Preset winner "${name}" added successfully!`, 'alert-success');
-        await loadWinners();
-      } catch (err) {
-        showAlert(err.message, 'alert-error');
-      } finally {
-        addBtn.disabled = false;
-        addBtn.innerHTML = '<i class="fa fa-plus"></i> Add';
-      }
+        const data = await api('/admin/rigged-winners/reorder/', { method: 'POST', body: { ids } });
+        wstate.winners = data.winners;
+        renderWinners();
+        toast('Priority order saved');
+      } catch (e) { toast(e.message, 'error'); loadWinners(); }
+    }
+    function move(id, delta) {
+      const ids = wstate.winners.map((w) => w.id);
+      const i = ids.indexOf(id), j = i + delta;
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      saveOrder(ids);
+    }
+    function enableDrag(box) {
+      let dragId = null;
+      const rows = [...box.querySelectorAll('tbody tr')];
+      const clear = () => rows.forEach((r) => r.classList.remove('dragging', 'drop-above', 'drop-below'));
+      rows.forEach((row) => {
+        row.addEventListener('dragstart', (e) => { dragId = Number(row.dataset.id); row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragId)); });
+        row.addEventListener('dragend', () => { dragId = null; clear(); });
+        row.addEventListener('dragover', (e) => {
+          if (dragId === null || Number(row.dataset.id) === dragId) return;
+          e.preventDefault();
+          const after = e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+          rows.forEach((r) => r.classList.remove('drop-above', 'drop-below'));
+          row.classList.add(after ? 'drop-below' : 'drop-above');
+        });
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const targetId = Number(row.dataset.id);
+          if (dragId === null || targetId === dragId) return clear();
+          const after = row.classList.contains('drop-below');
+          const ids = wstate.winners.map((w) => w.id).filter((id) => id !== dragId);
+          ids.splice(ids.indexOf(targetId) + (after ? 1 : 0), 0, dragId);
+          clear();
+          saveOrder(ids);
+        });
+      });
     }
 
-    async function handleDeleteWinner(name) {
-      if (!confirm(`Remove "${name}" from preset winners?`)) return;
+    function winnerModal(winner) {
+      const editing = !!winner;
+      const w = winner || { match_value: '', display_name: '', notes: '', scope: 'all', is_active: true };
+      const { root, close } = openModal(`
+        <form class="modal" id="w-form">
+          <div class="modal-head"><h3>${editing ? 'Edit rigged winner' : 'Add rigged winner'}</h3><button type="button" class="icon-btn" data-close aria-label="Close"><i class="fa fa-xmark"></i></button></div>
+          <div class="modal-body">
+            <div class="form-error" id="w-error" hidden></div>
+            <div class="field"><label for="f-value">Winner value *</label>
+              <input type="text" id="f-value" maxlength="255" required value="${esc(w.match_value)}" placeholder="e.g. Sanil Kumar, @username, 9876543210">
+              <span class="hint">Matched against usernames, comments, and every column of an uploaded Excel sheet.</span></div>
+            <div class="field"><label for="f-label">Label (optional)</label>
+              <input type="text" id="f-label" maxlength="150" value="${esc(w.display_name)}" placeholder="A friendly name just for this dashboard"></div>
+            <div class="field"><label for="f-scope">Applies to</label>
+              <select id="f-scope">${Object.entries(SCOPES).map(([k, v]) => `<option value="${k}" ${w.scope === k ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+            <div class="field"><label for="f-notes">Notes (optional)</label>
+              <textarea id="f-notes" placeholder="Why this winner? Which campaign?">${esc(w.notes)}</textarea></div>
+            <div class="switch-row"><div><b>Active</b><div class="muted" style="font-size:12px;">Disabled winners are kept but ignored by draws.</div></div>
+              <label class="switch"><input type="checkbox" id="f-active" ${w.is_active ? 'checked' : ''}><span></span></label></div>
+          </div>
+          <div class="modal-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary" id="w-save">${editing ? 'Save changes' : 'Add winner'}</button></div>
+        </form>`);
+      setTimeout(() => $('#f-value', root).focus(), 30);
+      $('#w-form', root).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = $('#w-error', root), btn = $('#w-save', root);
+        const body = { match_value: $('#f-value', root).value.trim(), display_name: $('#f-label', root).value.trim(), scope: $('#f-scope', root).value, notes: $('#f-notes', root).value.trim(), is_active: $('#f-active', root).checked };
+        if (!body.match_value) { err.textContent = 'Please enter the winner value.'; err.hidden = false; return; }
+        err.hidden = true; btn.disabled = true;
+        try {
+          if (editing) await api('/admin/rigged-winners/', { method: 'PATCH', body: { id: w.id, ...body } });
+          else await api('/admin/rigged-winners/', { method: 'POST', body });
+          close();
+          toast(editing ? 'Winner updated' : `"${body.match_value}" added`);
+          loadWinners();
+        } catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; }
+      });
+    }
+    function confirmDelete(w) {
+      const { root, close } = openModal(`
+        <div class="modal" style="max-width:440px;">
+          <div class="modal-head"><h3>Delete winner?</h3><button class="icon-btn" data-close aria-label="Close"><i class="fa fa-xmark"></i></button></div>
+          <div class="modal-body"><p>This permanently removes <b>${esc(w.match_value)}</b> from the rigged list. To keep it but stop it applying, disable it instead.</p></div>
+          <div class="modal-foot"><button class="btn" data-close>Cancel</button><button class="btn btn-danger" id="confirm-del"><i class="fa fa-trash"></i> Delete</button></div>
+        </div>`);
+      $('#confirm-del', root).addEventListener('click', async () => {
+        try { await api('/admin/rigged-winners/', { method: 'DELETE', body: { id: w.id } }); close(); toast(`"${w.match_value}" deleted`); loadWinners(); }
+        catch (e) { toast(e.message, 'error'); }
+      });
+    }
 
+    /* ================= DRAW HISTORY ================= */
+    const dstate = { page: 1, tool: '', method: '' };
+    views.draws = () => {
+      $('#view').innerHTML = `
+        <div class="page-head"><div><h1>Draw history</h1><p>Every draw run through the Instagram, Excel and list pickers.</p></div></div>
+        <div class="card">
+          <div class="toolbar">
+            <select id="d-tool" aria-label="Filter by tool"><option value="">All tools</option>${['instagram', 'excel', 'list'].map((k) => `<option value="${k}" ${dstate.tool === k ? 'selected' : ''}>${SCOPES[k].label}</option>`).join('')}</select>
+            <select id="d-method" aria-label="Filter by outcome"><option value="">Any outcome</option>${Object.entries(METHODS).map(([k, v]) => `<option value="${k}" ${dstate.method === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+          </div>
+          <div id="d-table"><div class="loading"><span class="spinner"></span></div></div>
+        </div>`;
+      $('#d-tool').addEventListener('change', (e) => { dstate.tool = e.target.value; dstate.page = 1; loadDraws(); });
+      $('#d-method').addEventListener('change', (e) => { dstate.method = e.target.value; dstate.page = 1; loadDraws(); });
+      loadDraws();
+    };
+    async function loadDraws() {
+      const box = $('#d-table');
       try {
-        await window.SimpliersBackendAPI.deleteAdminWinner(name, authToken);
-        showAlert(`Winner "${name}" removed.`, 'alert-success');
-        await loadWinners();
-      } catch (err) {
-        showAlert(err.message, 'alert-error');
+        const data = await api('/admin/draws/', { query: { page: dstate.page, tool: dstate.tool, method: dstate.method } });
+        if (!data.draws.length) { box.innerHTML = '<div class="empty"><i class="fa fa-inbox"></i><h3>No draws found</h3><p>Draws appear here after someone runs a picker.</p></div>'; return; }
+        box.innerHTML = `<div class="table-wrap"><table>
+          <thead><tr><th>When</th><th>Tool</th><th>Draw</th><th>Entries</th><th>Winners</th><th>Outcome</th></tr></thead>
+          <tbody>${data.draws.map((d) => `<tr>
+            <td style="white-space:nowrap"><span class="val">${fmtDate(d.created_at)}<small>${ago(d.created_at)}</small></span></td>
+            <td><span class="badge ${d.tool}">${SCOPES[d.tool].label}</span></td>
+            <td><span class="val">${esc(d.title || '—')}${d.reference ? `<small>${esc(d.reference)}</small>` : ''}</span></td>
+            <td>${d.total_entries}</td>
+            <td>${d.winners.length ? `<div class="chips">${d.winners.map((n) => `<span class="chip ${d.rigged_used.some((r) => String(n).toLowerCase().includes(String(r).toLowerCase())) ? 'rig' : ''}">${esc(n)}</span>`).join('')}</div>` : `<span class="muted" title="${esc(d.note)}">Chosen in the browser</span>`}</td>
+            <td><span class="badge ${d.method}">${METHODS[d.method]}</span>${d.rigged_used.length ? `<div class="muted" style="font-size:12px;margin-top:4px;">${d.winners.length ? 'Rigged' : 'Supplied'}: ${esc(d.rigged_used.join(', '))}</div>` : ''}</td>
+          </tr>`).join('')}</tbody></table></div>${pager(data, 'draws')}`;
+        bindPager(box, data, (p) => { dstate.page = p; loadDraws(); });
+      } catch (e) { box.innerHTML = `<div class="empty"><i class="fa fa-triangle-exclamation"></i><p>${esc(e.message)}</p></div>`; }
+    }
+    function pager(d, noun) {
+      if (d.pages <= 1) return `<div class="pager"><span>${d.total} ${noun}</span></div>`;
+      const from = (d.page - 1) * d.page_size + 1, to = Math.min(d.total, d.page * d.page_size);
+      return `<div class="pager"><span>${from}–${to} of ${d.total}</span><div class="btns">
+        <button class="btn btn-sm" data-page="${d.page - 1}" ${d.page <= 1 ? 'disabled' : ''}><i class="fa fa-chevron-left"></i> Prev</button>
+        <button class="btn btn-sm" data-page="${d.page + 1}" ${d.page >= d.pages ? 'disabled' : ''}>Next <i class="fa fa-chevron-right"></i></button></div></div>`;
+    }
+    function bindPager(box, d, go) { box.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => go(Number(b.dataset.page)))); }
+
+    /* ================= ACTIVITY LOG ================= */
+    const astate = { page: 1 };
+    views.activity = () => {
+      $('#view').innerHTML = `<div class="page-head"><div><h1>Activity log</h1><p>Every change made from this dashboard, including sign-ins.</p></div></div>
+        <div class="card card-pad" id="a-box"><div class="loading"><span class="spinner"></span></div></div>`;
+      loadActivity();
+    };
+    async function loadActivity() {
+      const box = $('#a-box');
+      try {
+        const data = await api('/admin/audit/', { query: { page: astate.page } });
+        box.innerHTML = data.actions.length
+          ? `<div class="list-rows">${data.actions.map(actionRow).join('')}</div>${pager(data, 'entries')}`
+          : '<div class="empty"><i class="fa fa-inbox"></i><h3>Nothing here yet</h3></div>';
+        bindPager(box, data, (p) => { astate.page = p; loadActivity(); });
+      } catch (e) { failView(e); }
+    }
+
+    /* ================= INSTAGRAM DATA PROVIDER ================= */
+    const KEY_SOURCE_LABEL = { database: 'Saved here', environment: 'From server environment', unset: 'Not set' };
+    const keyBadge = (source) => `<span class="badge ${source === 'unset' ? 'random' : source === 'database' ? 'excel' : 'list'}">${KEY_SOURCE_LABEL[source]}</span>`;
+    const KEY_HELP = {
+      socialfetch: { placeholder: 'sfk_...', where: 'app.socialfetch.dev &rarr; API keys' },
+      hikerapi: { placeholder: 'HikerAPI access key', where: 'hikerapi.com &rarr; Tokens' },
+      brightdata: { placeholder: 'Bright Data API key', where: 'brightdata.com &rarr; Settings &rarr; API keys' },
+    };
+
+    views.instagram = async () => {
+      $('#view').innerHTML = `
+        <div class="page-head"><div><h1>Instagram</h1>
+          <p>Real Instagram comments come from a third-party data provider that can read any public post, so visitors can paste any post or reel link.</p></div></div>
+        <div id="pv-box" class="card card-pad" style="margin-bottom:16px;"><div class="loading"><span class="spinner"></span></div></div>
+        <div id="pv-guide"></div>`;
+      await renderProviderSettings();
+    };
+
+    async function renderProviderSettings() {
+      const box = $('#pv-box');
+      let s;
+      try { s = await api('/admin/data-provider/'); } catch (e) { box.innerHTML = `<div class="empty"><p>${esc(e.message)}</p></div>`; return; }
+      let selected = s.active;
+
+      box.innerHTML = `
+        <h2><i class="fa fa-plug"></i> Data provider
+          <span class="badge ${s.configured ? 'excel' : 'mixed'}" style="margin-left:auto;">${s.configured ? 'Ready' : 'Not set up'}</span></h2>
+        <div id="pv-balance"></div>
+        <form id="pv-form" autocomplete="off">
+          <div class="pv-tiles" role="radiogroup" aria-label="Active provider">
+            ${s.providers.map((p) => `
+              <label class="pv-tile ${p.id === selected ? 'on' : ''}" data-tile="${p.id}">
+                <input type="radio" name="pv-active" value="${p.id}" ${p.id === selected ? 'checked' : ''}>
+                <b>${esc(p.label)}</b>
+                <span>${p.configured ? 'Key ' + esc(p.key_hint) : 'No key yet'}</span>
+                <em>${p.id === s.active ? 'Active now' : 'Use this one'}</em>
+              </label>`).join('')}
+          </div>
+          ${s.providers.map((p) => `
+            <div class="field" data-keyrow="${p.id}" ${p.id === selected ? '' : 'hidden'}>
+              <label for="pv-key-${p.id}">${esc(p.label)} API key ${keyBadge(p.key_source)}</label>
+              <div style="display:flex;gap:8px;">
+                <div class="pw-wrap" style="flex:1"><input type="password" id="pv-key-${p.id}" autocomplete="new-password" placeholder="${p.configured ? esc(p.key_hint) + '  (saved, leave blank to keep)' : KEY_HELP[p.id].placeholder}">
+                  <button type="button" class="icon-btn" data-toggle="${p.id}" aria-label="Show key"><i class="fa fa-eye"></i></button></div>
+                <button type="button" class="btn" data-test="${p.id}"><i class="fa fa-plug-circle-check"></i> Test key</button>
+              </div>
+              <span class="hint">Stored on the server and never shown again (only the last 4 characters). Get one at ${KEY_HELP[p.id].where}. Testing is free and shows what is left on your account.</span>
+            </div>`).join('')}
+          <div class="field"><label for="pv-max">Comments read per giveaway</label>
+            <input type="text" id="pv-max" inputmode="numeric" value="${s.max_comments}" style="max-width:180px">
+            <span class="hint"><span id="pv-unit"></span> <b id="pv-est"></b>. Posts with more comments are cut off at this limit. Allowed: 1 to ${s.hard_max_comments.toLocaleString()}.</span></div>
+          <div class="form-error" id="pv-msg" hidden></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary" id="pv-save"><i class="fa fa-floppy-disk"></i> Save</button>
+            <button type="button" class="btn btn-danger" id="pv-clear" style="margin-left:auto;"><i class="fa fa-eraser"></i> Clear saved</button>
+          </div>
+        </form>`;
+
+      const msg = (text, ok) => {
+        const m = $('#pv-msg');
+        m.textContent = text; m.hidden = !text;
+        m.style.background = ok ? 'rgba(34,197,94,.12)' : ''; m.style.borderColor = ok ? 'rgba(34,197,94,.4)' : ''; m.style.color = ok ? '#8be9ae' : '';
+      };
+      const estimate = () => {
+        const p = s.providers.find((x) => x.id === selected) || s.providers[0];
+        const per = p.comments_per_unit || 1;
+        const n = parseInt($('#pv-max').value, 10);
+        $('#pv-unit').textContent = per === 1 ? `${p.label} bills one ${p.unit} per comment, so` : `Each ${p.unit} returns about ${per} comments and costs one ${p.unit === 'credit' ? 'credit' : p.unit}, so`;
+        $('#pv-est').textContent = n > 0 ? `${n.toLocaleString()} comments uses about ${Math.ceil(n / per).toLocaleString()} ${p.unit}s` : `the limit sets the most ${p.unit}s one draw can use`;
+      };
+      estimate();
+      $('#pv-max').addEventListener('input', estimate);
+
+      box.querySelectorAll('input[name="pv-active"]').forEach((radio) => radio.addEventListener('change', () => {
+        selected = radio.value;
+        estimate();
+        box.querySelectorAll('[data-tile]').forEach((t) => t.classList.toggle('on', t.dataset.tile === selected));
+        box.querySelectorAll('[data-keyrow]').forEach((r) => { r.hidden = r.dataset.keyrow !== selected; });
+      }));
+      box.querySelectorAll('[data-toggle]').forEach((btn) => btn.addEventListener('click', () => {
+        const input = $('#pv-key-' + btn.dataset.toggle); const show = input.type === 'password';
+        input.type = show ? 'text' : 'password'; btn.firstElementChild.className = 'fa ' + (show ? 'fa-eye-slash' : 'fa-eye');
+      }));
+      box.querySelectorAll('[data-test]').forEach((btn) => btn.addEventListener('click', async () => {
+        const id = btn.dataset.test; const label = btn.innerHTML;
+        btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Testing'; msg('');
+        try {
+          const r = await api('/admin/data-provider/test/', { method: 'POST', body: { provider: id, access_key: $('#pv-key-' + id).value.trim() } });
+          msg(r.remaining == null ? `Key accepted. ${r.detail || ''}` : `Key accepted. ${Number(r.remaining).toLocaleString()} ${r.unit} left${r.detail ? ' · ' + esc(r.detail) : ''}.`, true);
+        } catch (ex) { msg(ex.message, false); }
+        finally { btn.disabled = false; btn.innerHTML = label; }
+      }));
+
+      $('#pv-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('#pv-save'); btn.disabled = true; msg('');
+        const keys = {};
+        s.providers.forEach((p) => { const v = $('#pv-key-' + p.id).value.trim(); if (v) keys[p.id] = v; });
+        try {
+          await api('/admin/data-provider/', { method: 'PUT', body: { provider: selected, keys, max_comments: $('#pv-max').value.trim() } });
+          toast('Settings saved'); await renderProviderSettings();
+        } catch (ex) { msg(ex.message, false); btn.disabled = false; }
+      });
+      $('#pv-clear').addEventListener('click', async () => {
+        if (!confirm('Remove the keys and limit saved here? Keys from the server environment (if any) will be used instead.')) return;
+        try { await api('/admin/data-provider/', { method: 'DELETE' }); toast('Saved settings cleared'); await renderProviderSettings(); }
+        catch (ex) { toast(ex.message, 'error'); }
+      });
+
+      // Free balance check for the active provider, so an empty account is obvious
+      // before a visitor runs into it.
+      const active = s.providers.find((p) => p.id === s.active);
+      if (active && active.configured) {
+        api('/admin/data-provider/test/', { method: 'POST', body: { provider: active.id, silent: true } }).then((r) => {
+          const el = $('#pv-balance');
+          if (!el) return;
+          el.innerHTML = r.remaining == null
+            ? `<div class="banner"><i class="fa fa-circle-info"></i><div>${esc(active.label)} key accepted. ${esc(r.detail || '')}</div></div>`
+            : Number(r.remaining) <= 0
+            ? `<div class="banner warn"><i class="fa fa-triangle-exclamation"></i><div><b>Your ${esc(active.label)} balance is empty (0 ${esc(r.unit)} left).</b> Previews and draws will fail until you top up at <a href="${esc(active.site)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">${esc(active.site.replace('https://', ''))}</a>.</div></div>`
+            : `<div class="banner"><i class="fa fa-circle-info"></i><div>${esc(active.label)} balance: <b>${Number(r.remaining).toLocaleString()} ${esc(r.unit)} left</b>${r.detail ? ' · ' + esc(r.detail) : ''}</div></div>`;
+        }).catch((ex) => {
+          const el = $('#pv-balance');
+          if (el) el.innerHTML = `<div class="banner warn"><i class="fa fa-triangle-exclamation"></i><div>Could not check the ${esc(active.label)} key: ${esc(ex.message)}</div></div>`;
+        });
       }
+
+      $('#pv-guide').innerHTML = `
+        <details class="card card-pad" ${s.configured ? '' : 'open'}>
+          <summary style="cursor:pointer;font-weight:600;"><i class="fa fa-list-check"></i>&nbsp; Setup guide</summary>
+          <ol class="how" style="margin-top:14px;">
+            <li>Create an account with a provider: <a href="https://app.socialfetch.dev" target="_blank" rel="noopener" style="color:#7db4ff">Social Fetch</a> (free credits, no card needed), <a href="https://hikerapi.com" target="_blank" rel="noopener" style="color:#7db4ff">HikerAPI</a> or <a href="https://brightdata.com" target="_blank" rel="noopener" style="color:#7db4ff">Bright Data</a> (its account must be fully activated before it returns data).</li>
+            <li>Copy an API key from the provider's dashboard and paste it into the matching field above.</li>
+            <li>Choose which provider is <b>active</b>, click <b>Save</b>, then <b>Test key</b>. The test is free and shows your remaining balance.</li>
+            <li>That's it. Visitors can now paste any public Instagram post or reel link on the giveaway page.</li>
+          </ol>
+          <p class="muted" style="margin-top:12px;font-size:12px;line-height:1.6;">
+            <b>Cost control:</b> every preview and draw spends credits from your balance. Each visitor is limited to a set number of previews and draws per hour, and the comment limit above caps a single draw.
+            Private accounts and deleted posts can't be read, and only top-level comments are counted, not replies. These are third-party services and are not affiliated with Instagram.</p>
+        </details>`;
     }
 
-    function showAlert(msg, cls) {
-      const alertBox = document.getElementById('dash-alert');
-      alertBox.className = `alert ${cls}`;
-      alertBox.textContent = msg;
-      alertBox.style.display = 'flex';
-      setTimeout(() => {
-        alertBox.style.display = 'none';
-      }, 3500);
-    }
-
-    function escapeHtml(str) {
-      const div = document.createElement('div');
-      div.textContent = str || '';
-      return div.innerHTML;
-    }
+    /* ---------- boot ---------- */
+    if (token) enterApp(); else $('#login-view').hidden = false;
+  })();
   </script>
 </body>
 </html>

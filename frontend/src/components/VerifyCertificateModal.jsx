@@ -15,7 +15,6 @@ import {
   Check 
 } from 'lucide-react';
 import { InstagramIcon, TwitterIcon, YoutubeIcon, FacebookIcon } from './SocialIcons';
-import { getApiBaseUrl } from '../services/api';
 
 export default function VerifyCertificateModal({ isOpen, onClose, initialCode = '' }) {
   const [code, setCode] = useState(initialCode);
@@ -27,29 +26,26 @@ export default function VerifyCertificateModal({ isOpen, onClose, initialCode = 
   useEffect(() => {
     if (initialCode) {
       setCode(initialCode);
-      handleVerify(initialCode);
-    } else {
-      setCertificateData(null);
-      setError(null);
+      lookupCertificate(initialCode);
     }
-  }, [initialCode, isOpen]);
+  }, [initialCode]);
 
   if (!isOpen) return null;
 
-  const handleVerify = async (queryCode) => {
-    const searchCode = queryCode || code;
-    if (!searchCode || !searchCode.trim()) return;
+  const lookupCertificate = async (codeToSearch) => {
+    const queryCode = (codeToSearch || code).trim();
+    if (!queryCode) return;
 
     setLoading(true);
     setError(null);
     setCertificateData(null);
 
     try {
-      const formatted = searchCode.toUpperCase().startsWith('SMP-') 
-        ? searchCode.toUpperCase() 
-        : `SMP-${searchCode.toUpperCase()}`;
+      const formatted = queryCode.toUpperCase().startsWith('SMP-') 
+        ? queryCode.toUpperCase() 
+        : `SMP-${queryCode.toUpperCase()}`;
 
-      const res = await fetch(`${getApiBaseUrl()}/giveaways/verify/${encodeURIComponent(formatted)}/`);
+      const res = await fetch(`http://127.0.0.1:8000/api/giveaways/verify/${encodeURIComponent(formatted)}/`);
       if (!res.ok) {
         throw new Error(`No verified certificate found with code '${formatted}'`);
       }

@@ -1,0 +1,159 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# ---------------------------------------------------------------------------
+# IMPORTANT: replace REPLACE_WITH_YOUR_BACKEND_URL below with your deployed
+# Django backend's real URL (e.g. https://simpliers-backend.up.railway.app)
+# before deploying. These forward the giveaway-save/draw calls to Django so
+# admin preset winners keep working in production, exactly like they do
+# locally through the Vite dev-server proxy.
+# ---------------------------------------------------------------------------
+
+# --- Real backend calls (Start Contest draw, Save List) ---
+# The bundled page calls these as relative paths, which the browser resolves
+# against the current page path (/en/games/list), landing here.
+[[redirects]]
+  from = "/en/games/api/games/list-giveaways/save"
+  to = "https://REPLACE_WITH_YOUR_BACKEND_URL/api/games/list-giveaways/save"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/games/list-giveaways/save-list"
+  to = "https://REPLACE_WITH_YOUR_BACKEND_URL/api/games/list-giveaways/save-list"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/games/list-giveaways/save-giveaway"
+  to = "https://REPLACE_WITH_YOUR_BACKEND_URL/api/games/list-giveaways/save-giveaway"
+  status = 200
+  force = true
+
+# The site's own Instagram giveaway pages (and the token/limits call) go to the
+# backend through /backend-api/... - see the O_ patch in simpliers/entry.6yUwhpju.js.
+[[redirects]]
+  from = "/backend-api/og/*"
+  to = "https://REPLACE_WITH_YOUR_BACKEND_URL/api/og/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/backend-api/token"
+  to = "https://REPLACE_WITH_YOUR_BACKEND_URL/api/token"
+  status = 200
+  force = true
+
+# Also forward the site's real /api/* calls (used by the Excel Winner Picker
+# tool at /random_selector.html and the /admin panel) straight to Django.
+[[redirects]]
+  from = "/api/*"
+  to = "https://REPLACE_WITH_YOUR_BACKEND_URL/api/:splat"
+  status = 200
+  force = true
+
+# --- Cosmetic analytics/telemetry/token calls with no real backend ---
+# Served as static mock JSON instead of hitting Django, same as the local
+# dev-server middleware does.
+[[redirects]]
+  from = "/en/games/api/account/subscription"
+  to = "/_api-mocks/subscription.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/prices/subscription/list-plans"
+  to = "/_api-mocks/list-plans.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/track/log-event-web"
+  to = "/_api-mocks/empty-data.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/track/web-error-logs"
+  to = "/_api-mocks/empty-data.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/track/offer-session"
+  to = "/_api-mocks/empty-data.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/track/sync-tracker-domain"
+  to = "/_api-mocks/empty-data.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/track/tracker-domain-sync-error-log"
+  to = "/_api-mocks/empty-data.json"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/en/games/api/track"
+  to = "/_api-mocks/empty-data.json"
+  status = 200
+  force = true
+
+# --- Exact-path clone pages (pre-built HTML, not part of the JS bundle) ---
+[[redirects]]
+  from = "/en"
+  to = "/en/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/en/"
+  to = "/en/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/en/giveaway/instagram"
+  to = "/en/giveaway/instagram/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/en/giveaway/instagram/"
+  to = "/en/giveaway/instagram/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/giveaway/instagram"
+  to = "/en/giveaway/instagram/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/instagram"
+  to = "/en/giveaway/instagram/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin"
+  to = "/admin/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/"
+  to = "/admin/index.html"
+  status = 200
+
+# --- Nuxt image optimizer path rewrite (/_ipx/<modifiers>/<path> -> <path>) ---
+[[redirects]]
+  from = "/_ipx/:modifiers/*"
+  to = "/:splat"
+  status = 200
+
+# --- Everything else: serve the scraped Nuxt app entry (client-side router
+# takes over from there), matching Vite's dev SPA fallback behavior. ---
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

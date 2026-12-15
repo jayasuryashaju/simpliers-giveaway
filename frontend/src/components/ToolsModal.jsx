@@ -12,7 +12,6 @@ import {
   RotateCw, 
   Trophy 
 } from 'lucide-react';
-import { getApiBaseUrl } from '../services/api';
 
 export default function ToolsModal({ isOpen, onClose, initialTool = 'wheel' }) {
   const [activeTool, setActiveTool] = useState(initialTool);
@@ -408,7 +407,7 @@ function RandomNumbersTool() {
   const generate = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/tools/random-number/`, {
+      const res = await fetch('http://127.0.0.1:8000/api/tools/random-number/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ min, max, count, allow_duplicates: !unique })
@@ -494,7 +493,7 @@ function CaptionGeneratorTool() {
   const generateCaptions = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${getApiBaseUrl()}/tools/caption-generator/`, {
+      const res = await fetch('http://127.0.0.1:8000/api/tools/caption-generator/', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ platform, prize, conditions })

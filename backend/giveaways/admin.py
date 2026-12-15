@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Giveaway, GiveawayEntry, RiggedWinner
+from .models import AdminActionLog, DrawLog, Giveaway, GiveawayEntry, RiggedWinner
 
 @admin.register(Giveaway)
 class GiveawayAdmin(admin.ModelAdmin):
@@ -14,5 +14,18 @@ class GiveawayEntryAdmin(admin.ModelAdmin):
 
 @admin.register(RiggedWinner)
 class RiggedWinnerAdmin(admin.ModelAdmin):
-    list_display = ('match_value', 'created_at')
-    search_fields = ('match_value',)
+    list_display = ('match_value', 'display_name', 'scope', 'is_active', 'priority', 'created_at')
+    list_filter = ('scope', 'is_active')
+    search_fields = ('match_value', 'display_name')
+
+
+@admin.register(DrawLog)
+class DrawLogAdmin(admin.ModelAdmin):
+    list_display = ('tool', 'title', 'method', 'winner_count', 'total_entries', 'created_at')
+    list_filter = ('tool', 'method')
+
+
+@admin.register(AdminActionLog)
+class AdminActionLogAdmin(admin.ModelAdmin):
+    list_display = ('action', 'target', 'ip_address', 'created_at')
+    list_filter = ('action',)

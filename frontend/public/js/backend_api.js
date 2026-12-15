@@ -8,29 +8,16 @@
 (function(window) {
   'use strict';
 
-  // Configurable base URL for the backend API
-  // Automatically detects production host or local dev server
-  function resolveDefaultBaseUrl() {
-    if (window.CUSTOM_BACKEND_URL && window.CUSTOM_BACKEND_URL.trim()) {
-      return window.CUSTOM_BACKEND_URL.trim().replace(/\/+$/, '');
-    }
-    if (window.RENDER_BACKEND_URL && window.RENDER_BACKEND_URL.trim()) {
-      return window.RENDER_BACKEND_URL.trim().replace(/\/+$/, '');
-    }
-    const host = window.location.hostname;
-    if (host === 'localhost' || host === '127.0.0.1' || host === '') {
-      return 'http://127.0.0.1:8000/api';
-    }
-    // On Render, automatically connect frontend to backend service
-    if (host.includes('onrender.com')) {
-      const backendHost = host.replace('-frontend', '-backend');
-      return `https://${backendHost}/api`;
-    }
-    return `${window.location.origin}/api`;
-  }
-
+  // Configurable base URL for the backend API.
+  // Defaults to a same-origin relative path so it works unchanged in local
+  // dev and in production, proxied to the real Django backend. Uses
+  // /backend-api rather than /api because Render silently ignores custom
+  // rewrite rules whose source starts with a literal /api/ prefix
+  // (confirmed live: every /api/... rule 404'd while identical rules under
+  // any other prefix worked) - likely reserved for its own service-pairing
+  // feature.
   const API_CONFIG = {
-    BASE_URL: resolveDefaultBaseUrl(),
+    BASE_URL: window.CUSTOM_BACKEND_URL || '/backend-api',
     TIMEOUT_MS: 15000,
   };
 
@@ -57,10 +44,12 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(`Failed to create giveaway: ${response.statusText}`);
+        const detail = data.media_id || data.detail || JSON.stringify(data);
+        throw new Error(Array.isArray(detail) ? detail.join(', ') : detail || `Failed to create giveaway: ${response.statusText}`);
       }
-      return await response.json();
+      return data;
     },
 
     /**
@@ -239,48 +228,6 @@
     },
 
     /**
-     * Fetch preset winners list configured in admin (public read).
-     * @returns {Promise<{winners: string[]}>}
-     */
-    async getPresetWinners() {
-      try {
-        const response = await fetch(`${API_CONFIG.BASE_URL}/giveaways/preset-winners/`);
-        if (response.ok) {
-          return await response.json();
-        }
-      } catch (err) {
-        console.warn('[SimpliersAPI] Failed to fetch /giveaways/preset-winners/, trying /admin/winners/:', err);
-      }
-      try {
-        const fallback = await fetch(`${API_CONFIG.BASE_URL}/admin/winners/`);
-        if (fallback.ok) {
-          return await fallback.json();
-        }
-      } catch (err) {
-        console.warn('[SimpliersAPI] Failed to fetch preset winners from /admin/winners/:', err);
-      }
-      return { winners: [] };
-    },
-
-    /**
-     * Executes rigged draw on the backend using the preset winners saved in admin.
-     * @param {Object} params { candidates, winner_count, substitute_count, contest_name }
-     * @returns {Promise<Object>}
-     */
-    async drawListRigged(params) {
-      const response = await fetch(`${API_CONFIG.BASE_URL}/giveaways/draw-rigged/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
-      });
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.detail || `Failed to execute rigged draw: ${response.statusText}`);
-      }
-      return await response.json();
-    },
-
-    /**
      * Remove preset winner
      * @param {string} name
      * @param {string} token
@@ -297,6 +244,63 @@
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.detail || 'Failed to delete winner');
+      }
+      return data;
+    },
+
+    /**
+     * Preview a public Instagram post (owner, caption, thumbnail, comment count).
+     * Throws an Error carrying the server's message and `code`.
+     * @param {string} url
+     * @param {{refresh?: boolean}} [options] refresh: skip the short-lived server cache
+     */
+    async getInstagramPost(url, options) {
+      const refresh = options && options.refresh ? '&refresh=1' : '';
+      const response = await fetch(`${API_CONFIG.BASE_URL}/instagram/post/?url=${encodeURIComponent(url)}${refresh}`);
+      return SimpliersBackendAPI._json(response, 'Could not load this Instagram post');
+    },
+
+    /**
+     * Create a giveaway for a public post and start collecting its comments.
+     * @param {Object} payload { url, title, winner_count, substitute_count, min_mentions, allow_duplicates }
+     */
+    async startInstagramCollection(payload) {
+      const response = await fetch(`${API_CONFIG.BASE_URL}/instagram/collect/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return SimpliersBackendAPI._json(response, 'Could not start collecting comments');
+    },
+
+    /**
+     * Progress of comment collection: { status: collecting|ready|failed, collected, expected, error }.
+     * @param {number} id
+     */
+    async getInstagramCollection(id) {
+      const response = await fetch(`${API_CONFIG.BASE_URL}/instagram/collect/?id=${encodeURIComponent(id)}`);
+      return SimpliersBackendAPI._json(response, 'Could not check progress');
+    },
+
+    /**
+     * Draw winners once collection is ready.
+     * @param {number} id
+     */
+    async drawInstagramGiveaway(id) {
+      const response = await fetch(`${API_CONFIG.BASE_URL}/instagram/draw/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      return SimpliersBackendAPI._json(response, 'Could not draw winners');
+    },
+
+    async _json(response, fallbackMessage) {
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const error = new Error(data.detail || fallbackMessage);
+        error.code = data.code;
+        throw error;
       }
       return data;
     }

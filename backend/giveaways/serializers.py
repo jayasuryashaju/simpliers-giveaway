@@ -105,7 +105,6 @@ class GiveawayCreateSerializer(serializers.ModelSerializer):
         write_only=True,
         help_text="Whether to auto-generate realistic sample social entries if none provided.",
     )
-
     class Meta:
         model = Giveaway
         fields = [
@@ -144,7 +143,8 @@ class GiveawayCreateSerializer(serializers.ModelSerializer):
                 for i, item in enumerate(raw_entries)
             ]
             GiveawayEntry.objects.bulk_create(entry_objects)
-        elif generate_mock or giveaway.platform in ['instagram', 'twitter', 'youtube', 'facebook']:
+        elif generate_mock or giveaway.platform in ['twitter', 'youtube', 'facebook']:
+            # Real Instagram comments are collected through /api/instagram/collect/.
             self._create_sample_entries(giveaway)
 
         giveaway.total_entries_count = giveaway.entries.count()

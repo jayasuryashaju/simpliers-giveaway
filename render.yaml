@@ -1,103 +1,197 @@
 databases:
-  # 1. Managed PostgreSQL Database
-  - name: simpliers-db
-    databaseName: simpliers_db
-    user: simpliers_user
+  - name: simpliers-clone-db
     plan: free
-    region: oregon
+    databaseName: simpliers
+    user: simpliers
 
 services:
-  # 2. Django REST API Backend Web Service
   - type: web
-    name: simpliers-backend
-    runtime: python
-    plan: free
-    region: oregon
+    name: simpliers-clone-backend
+    env: python
     rootDir: backend
-    buildCommand: "./build.sh"
-    startCommand: "gunicorn simpliers_backend.wsgi:application"
+    plan: free
+    buildCommand: "pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate"
+    # --timeout 120: a Bright Data post lookup can take ~40s (gunicorn defaults to 30s).
+    startCommand: "gunicorn simpliers_backend.wsgi:application --timeout 120"
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.2
       - key: SECRET_KEY
         generateValue: true
       - key: DEBUG
         value: "False"
+      - key: ALLOWED_HOSTS
+        value: ".onrender.com"
       - key: DATABASE_URL
         fromDatabase:
-          name: simpliers-db
+          name: simpliers-clone-db
           property: connectionString
-      - key: ALLOWED_HOSTS
-        value: "*"
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      # Left unset here on purpose (falls back to allow-all so first deploy
+      # works). Once the frontend static site is live, add CORS_ALLOWED_ORIGINS
+      # in the Render dashboard set to its real URL, e.g.
+      # https://simpliers-clone-frontend.onrender.com (comma-separate if more
+      # than one origin) to restrict CORS properly.
+      #
+      # Instagram comments come from Social Fetch, HikerAPI or Bright Data. Choose the provider
+      # and save its key from the admin dashboard (Instagram tab); these are only
+      # fallbacks. Also set ADMIN_USERNAME / ADMIN_PASSWORD / ADMIN_AUTH_TOKEN so
+      # the admin login is not the development default.
+      - key: SOCIALFETCH_API_KEY
+        sync: false
+      - key: HIKERAPI_ACCESS_KEY
+        sync: false
+      - key: BRIGHTDATA_API_KEY
+        sync: false
 
-  # 3. React / Vite Static Frontend
-  - type: static
-    name: simpliers-frontend
+  - type: web
+    name: simpliers-clone-frontend
     runtime: static
     rootDir: frontend
     buildCommand: "npm install && npm run build"
-    staticPublishPath: "./dist"
+    staticPublishPath: ./dist
+    # Render does not support a Netlify-style _redirects file - these routes
+    # replicate what the local Vite dev-server middleware (vite.config.js)
+    # does, since none of that custom logic runs in a static production build.
     routes:
+      # --- Real backend calls (Start Contest draw, Save List) ---
+      # The bundled page calls these as relative paths, which the browser
+      # resolves against the current page path (/en/games/list), landing here.
       - type: rewrite
-        source: "/admin"
-        destination: "/admin/index.html"
+        source: /en/games/api/games/list-giveaways/save
+        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save
       - type: rewrite
-        source: "/admin/*"
-        destination: "/admin/index.html"
+        source: /en/games/api/games/list-giveaways/save-list
+        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-list
       - type: rewrite
-        source: "/en/games/list"
-        destination: "/en/games/list/index.html"
+        source: /en/games/api/games/list-giveaways/save-giveaway
+        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-giveaway
+      # Backend calls from backend_api.js (used by /admin, /random_selector.html,
+      # instagram.html). Source uses /backend-api/* rather than /api/* -
+      # confirmed live that Render silently ignores every custom rewrite rule
+      # whose source starts with a literal /api/ prefix (both wildcard and
+      # exact-path versions 404'd, while identical rules under any other
+      # prefix worked), so a non-reserved prefix is used instead and
+      # backend_api.js calls it directly. Endpoints with a dynamic ID segment
+      # (giveaways/<id>/draw/, verify/<code>/, <id>/entries/) aren't covered
+      # yet since a working wildcard pattern hasn't been found - come back to
+      # this if those specific flows are needed.
       - type: rewrite
-        source: "/en/games/list/*"
-        destination: "/en/games/list/index.html"
+        source: /backend-api/giveaways/
+        destination: https://simpliers-clone-backend.onrender.com/api/giveaways/
       - type: rewrite
-        source: "/games/list"
-        destination: "/en/games/list/index.html"
+        source: /backend-api/tools/random-number/
+        destination: https://simpliers-clone-backend.onrender.com/api/tools/random-number/
       - type: rewrite
-        source: "/games/list/*"
-        destination: "/en/games/list/index.html"
+        source: /backend-api/tools/roll-dice/
+        destination: https://simpliers-clone-backend.onrender.com/api/tools/roll-dice/
       - type: rewrite
-        source: "/random_selector"
-        destination: "/en/games/list/index.html"
+        source: /backend-api/tools/flip-coin/
+        destination: https://simpliers-clone-backend.onrender.com/api/tools/flip-coin/
       - type: rewrite
-        source: "/random_selector.html"
-        destination: "/en/games/list/index.html"
+        source: /backend-api/tools/caption-generator/
+        destination: https://simpliers-clone-backend.onrender.com/api/tools/caption-generator/
       - type: rewrite
-        source: "/en/giveaway/instagram"
-        destination: "/en/giveaway/instagram/index.html"
+        source: /backend-api/tools/excel-winner/
+        destination: https://simpliers-clone-backend.onrender.com/api/tools/excel-winner/
       - type: rewrite
-        source: "/en/giveaway/instagram/*"
-        destination: "/en/giveaway/instagram/index.html"
+        source: /backend-api/admin/login/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/login/
       - type: rewrite
-        source: "/giveaway/instagram"
-        destination: "/en/giveaway/instagram/index.html"
+        source: /backend-api/admin/winners/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/winners/
       - type: rewrite
-        source: "/giveaway/instagram/*"
-        destination: "/en/giveaway/instagram/index.html"
+        source: /backend-api/admin/stats/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/stats/
       - type: rewrite
-        source: "/instagram"
-        destination: "/en/giveaway/instagram/index.html"
+        source: /backend-api/admin/rigged-winners/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/rigged-winners/
       - type: rewrite
-        source: "/instagram/*"
-        destination: "/en/giveaway/instagram/index.html"
+        source: /backend-api/admin/rigged-winners/reorder/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/rigged-winners/reorder/
       - type: rewrite
-        source: "/app"
-        destination: "/app.html"
+        source: /backend-api/admin/draws/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/draws/
       - type: rewrite
-        source: "/app/*"
-        destination: "/app.html"
+        source: /backend-api/admin/audit/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/audit/
       - type: rewrite
-        source: "/en"
-        destination: "/en/index.html"
+        source: /backend-api/admin/data-provider/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/data-provider/
       - type: rewrite
-        source: "/en/*"
-        destination: "/index.html"
+        source: /backend-api/admin/data-provider/test/
+        destination: https://simpliers-clone-backend.onrender.com/api/admin/data-provider/test/
       - type: rewrite
-        source: "/*"
-        destination: "/index.html"
-    envVars:
-      - key: VITE_API_BASE_URL
-        fromService:
-          type: web
-          name: simpliers-backend
-          property: host
+        source: /backend-api/games/list-giveaways/save-list
+        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-list
+      - type: rewrite
+        source: /backend-api/games/list-giveaways/save
+        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save
+      - type: rewrite
+        source: /backend-api/games/list-giveaways/save-giveaway
+        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-giveaway
+      # The site's own Instagram giveaway pages (paste link -> rules -> plans ->
+      # receiving entries -> result) call these; the bundle sends them to
+      # /backend-api/og/... (see the O_ patch in simpliers/entry.6yUwhpju.js).
+      # Wildcard so every path and slug is proxied. If Render refuses this
+      # wildcard, fall back to one rewrite per endpoint - slugs are the only
+      # dynamic part.
+      - type: rewrite
+        source: /backend-api/og/*
+        destination: https://simpliers-clone-backend.onrender.com/api/og/*
+      # Instagram data via the configured provider (public preview / collect / draw endpoints).
+      - type: rewrite
+        source: /backend-api/instagram/post/
+        destination: https://simpliers-clone-backend.onrender.com/api/instagram/post/
+      - type: rewrite
+        source: /backend-api/instagram/collect/
+        destination: https://simpliers-clone-backend.onrender.com/api/instagram/collect/
+      - type: rewrite
+        source: /backend-api/instagram/draw/
+        destination: https://simpliers-clone-backend.onrender.com/api/instagram/draw/
+      # --- Cosmetic analytics/telemetry/token calls with no real backend ---
+      # /api/token and /api/stats were hardcoded in the bundle with a leading
+      # slash (absolute), which also hits Render's reserved /api/* prefix -
+      # patched entry.6yUwhpju.js to call /backend-api/token and
+      # /backend-api/stats instead (see that file's comment near the patch).
+      - type: rewrite
+        source: /backend-api/token
+        destination: https://simpliers-clone-backend.onrender.com/api/token
+      - type: rewrite
+        source: /backend-api/stats
+        destination: /_api-mocks/empty-data.json
+      - type: rewrite
+        source: /en/games/api/account/subscription
+        destination: /_api-mocks/subscription.json
+      - type: rewrite
+        source: /en/games/api/prices/subscription/list-plans
+        destination: /_api-mocks/list-plans.json
+      - type: rewrite
+        source: /en/games/api/track/log-event-web
+        destination: /_api-mocks/empty-data.json
+      - type: rewrite
+        source: /en/games/api/track/web-error-logs
+        destination: /_api-mocks/empty-data.json
+      - type: rewrite
+        source: /en/games/api/track/offer-session
+        destination: /_api-mocks/empty-data.json
+      - type: rewrite
+        source: /en/games/api/track/sync-tracker-domain
+        destination: /_api-mocks/empty-data.json
+      - type: rewrite
+        source: /en/games/api/track/tracker-domain-sync-error-log
+        destination: /_api-mocks/empty-data.json
+      - type: rewrite
+        source: /en/games/api/track
+        destination: /_api-mocks/empty-data.json
+      # --- Exact-path clone pages (pre-built HTML, not part of the JS bundle) ---
+      - type: rewrite
+        source: /en
+        destination: /en/index.html
+      - type: rewrite
+        source: /admin
+        destination: /admin/index.html
+      # --- Everything else: serve the scraped Nuxt app entry (client-side
+      # router takes over from there), matching Vite's dev SPA fallback. ---
+      - type: rewrite
+        source: /*
+        destination: /index.html
