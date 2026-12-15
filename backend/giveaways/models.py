@@ -9,7 +9,7 @@ import hashlib
 import logging
 import re
 import secrets
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from django.db import models, transaction
 from django.utils import timezone

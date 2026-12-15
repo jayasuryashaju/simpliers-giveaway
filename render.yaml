@@ -55,13 +55,13 @@ services:
       # resolves against the current page path (/en/games/list), landing here.
       - type: rewrite
         source: /en/games/api/games/list-giveaways/save
-        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/games/list-giveaways/save
       - type: rewrite
         source: /en/games/api/games/list-giveaways/save-list
-        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-list
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/games/list-giveaways/save-list
       - type: rewrite
         source: /en/games/api/games/list-giveaways/save-giveaway
-        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-giveaway
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/games/list-giveaways/save-giveaway
       # Backend calls from backend_api.js (used by /admin, /random_selector.html,
       # instagram.html). Source uses /backend-api/* rather than /api/* -
       # confirmed live that Render silently ignores every custom rewrite rule
@@ -74,73 +74,73 @@ services:
       # this if those specific flows are needed.
       - type: rewrite
         source: /backend-api/giveaways/
-        destination: https://simpliers-clone-backend.onrender.com/api/giveaways/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/giveaways/
       - type: rewrite
         source: /backend-api/tools/random-number/
-        destination: https://simpliers-clone-backend.onrender.com/api/tools/random-number/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/tools/random-number/
       - type: rewrite
         source: /backend-api/tools/roll-dice/
-        destination: https://simpliers-clone-backend.onrender.com/api/tools/roll-dice/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/tools/roll-dice/
       - type: rewrite
         source: /backend-api/tools/flip-coin/
-        destination: https://simpliers-clone-backend.onrender.com/api/tools/flip-coin/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/tools/flip-coin/
       - type: rewrite
         source: /backend-api/tools/caption-generator/
-        destination: https://simpliers-clone-backend.onrender.com/api/tools/caption-generator/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/tools/caption-generator/
       - type: rewrite
         source: /backend-api/tools/excel-winner/
-        destination: https://simpliers-clone-backend.onrender.com/api/tools/excel-winner/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/tools/excel-winner/
       - type: rewrite
         source: /backend-api/admin/login/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/login/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/login/
       - type: rewrite
         source: /backend-api/admin/winners/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/winners/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/winners/
       - type: rewrite
         source: /backend-api/admin/stats/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/stats/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/stats/
       - type: rewrite
         source: /backend-api/admin/rigged-winners/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/rigged-winners/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/rigged-winners/
       - type: rewrite
         source: /backend-api/admin/rigged-winners/reorder/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/rigged-winners/reorder/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/rigged-winners/reorder/
       - type: rewrite
         source: /backend-api/admin/draws/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/draws/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/draws/
       - type: rewrite
         source: /backend-api/admin/audit/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/audit/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/audit/
       - type: rewrite
         source: /backend-api/admin/data-provider/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/data-provider/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/data-provider/
       - type: rewrite
         source: /backend-api/admin/data-provider/test/
-        destination: https://simpliers-clone-backend.onrender.com/api/admin/data-provider/test/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/admin/data-provider/test/
       - type: rewrite
         source: /backend-api/super-admin/login/
-        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/login/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/super-admin/login/
       - type: rewrite
         source: /backend-api/super-admin/stats/
-        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/stats/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/super-admin/stats/
       - type: rewrite
         source: /backend-api/super-admin/rigged-contests/
-        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/rigged-contests/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/super-admin/rigged-contests/
       - type: rewrite
         source: /backend-api/super-admin/instagram-checks/
-        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/instagram-checks/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/super-admin/instagram-checks/
       - type: rewrite
         source: /backend-api/super-admin/admin-logs/
-        destination: https://simpliers-clone-backend.onrender.com/api/super-admin/admin-logs/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/super-admin/admin-logs/
       - type: rewrite
         source: /backend-api/games/list-giveaways/save-list
-        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-list
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/games/list-giveaways/save-list
       - type: rewrite
         source: /backend-api/games/list-giveaways/save
-        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/games/list-giveaways/save
       - type: rewrite
         source: /backend-api/games/list-giveaways/save-giveaway
-        destination: https://simpliers-clone-backend.onrender.com/api/games/list-giveaways/save-giveaway
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/games/list-giveaways/save-giveaway
       # The site's own Instagram giveaway pages (paste link -> rules -> plans ->
       # receiving entries -> result) call these; the bundle sends them to
       # /backend-api/og/... (see the O_ patch in simpliers/entry.6yUwhpju.js).
@@ -149,20 +149,20 @@ services:
       # dynamic part.
       - type: rewrite
         source: /backend-api/og/*
-        destination: https://simpliers-clone-backend.onrender.com/api/og/*
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/og/*
       # Instagram data via the configured provider (public preview / collect / draw endpoints).
       - type: rewrite
         source: /backend-api/instagram/post/
-        destination: https://simpliers-clone-backend.onrender.com/api/instagram/post/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/instagram/post/
       - type: rewrite
         source: /backend-api/instagram/collect/
-        destination: https://simpliers-clone-backend.onrender.com/api/instagram/collect/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/instagram/collect/
       - type: rewrite
         source: /backend-api/instagram/draw/
-        destination: https://simpliers-clone-backend.onrender.com/api/instagram/draw/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/instagram/draw/
       - type: rewrite
         source: /backend-api/instagram/avatar/
-        destination: https://simpliers-clone-backend.onrender.com/api/instagram/avatar/
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/instagram/avatar/
       # --- Cosmetic analytics/telemetry/token calls with no real backend ---
       # /api/token and /api/stats were hardcoded in the bundle with a leading
       # slash (absolute), which also hits Render's reserved /api/* prefix -
@@ -170,7 +170,7 @@ services:
       # /backend-api/stats instead (see that file's comment near the patch).
       - type: rewrite
         source: /backend-api/token
-        destination: https://simpliers-clone-backend.onrender.com/api/token
+        destination: https://simpliers-clone-backend-1r7y.onrender.com/api/token
       - type: rewrite
         source: /backend-api/stats
         destination: /_api-mocks/empty-data.json
