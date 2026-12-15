@@ -1,0 +1,1 @@
+import{_ as a,c as o,a0 as r,o as s}from"./vue-core.CWjpiwLW.js";const e={props:{colorClass:{type:String,default:"bg-gradient-to-r from-primary to-chat bg-clip-text text-transparent"}}};function n(c,l,t,p,i,_){return s(),o("span",{class:r(["brand-name font-bold",t.colorClass]),translate:"no"},"CHAT",2)}const m=a(e,[["render",n]]);export{m as C};

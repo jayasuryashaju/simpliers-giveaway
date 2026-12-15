@@ -1,0 +1,1 @@
+import{ay as u,x as a,F as r}from"./entry.B9pAySZx.js";import"./vue-core.CWjpiwLW.js";const i=u((e,s)=>{const t=a(),o=r();if(!t.loggedIn)return o({name:"auth-login",query:{redirect:e.fullPath}})});export{i as default};

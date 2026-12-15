@@ -1,0 +1,1 @@
+import{k as e}from"./entry.B9pAySZx.js";import{u as t}from"./usePageMeta.V6D6iEhb.js";import{_ as n,c,N as r,o as a}from"./vue-core.CWjpiwLW.js";const s={setup(){t({meta:[{name:"robots",content:"noindex"}]})},scrollToTop:!0};function _(p,m,u,f,i,l){const o=e;return a(),c("div",null,[r(o)])}const k=n(s,[["render",_]]);export{k as default};

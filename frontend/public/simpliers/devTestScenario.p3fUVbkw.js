@@ -1,0 +1,1 @@
+import{N as i}from"./entry.B9pAySZx.js";const o=i("scenario",{state:()=>({isScenariosVisible:!1}),actions:{setScenariosVisible(e){this.isScenariosVisible=e},getScenariosVisible(){return this.isScenariosVisible}}});export{o as u};

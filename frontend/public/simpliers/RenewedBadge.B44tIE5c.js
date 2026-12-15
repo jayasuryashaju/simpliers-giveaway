@@ -1,0 +1,1 @@
+import{_ as n,c as s,$ as t,o}from"./vue-core.CWjpiwLW.js";const c={name:"RenewedBadge"},a={class:"inline-flex shrink-0 items-center rounded-md bg-success px-1.5 py-0.5 text-[10px] font-bold text-success-content uppercase"};function r(e,p,d,i,l,_){return o(),s("span",a,t(e.$t("components.globalComponents.renewedBadge")),1)}const f=n(c,[["render",r]]);export{f as R};

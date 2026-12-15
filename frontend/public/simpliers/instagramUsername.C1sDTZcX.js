@@ -1,0 +1,1 @@
+function r(e){return/^\d*$/.test(String(e??""))}function t(e){return(e?.entry_type?.name??"").startsWith("story_")&&r(e?.owner?.username)}function s(e,n){return n&&t(e)?n:e?.owner?.username??""}export{r as a,s as e,t as i};
